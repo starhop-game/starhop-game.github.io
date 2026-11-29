@@ -137,6 +137,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--flare);outline-
 .bal{font:700 24px var(--display);color:var(--flare);font-variant-numeric:tabular-nums;white-space:nowrap}
 .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--void);padding:4px;border-radius:12px}
 .tabs button{font:600 11px var(--display);letter-spacing:.05em;white-space:nowrap;padding:8px 2px;border:none;border-radius:9px;background:transparent;color:var(--muted);cursor:pointer}
+.tabs.two{grid-template-columns:1fr 1fr}
 .tabs button[aria-selected="true"]{background:var(--void-2);color:var(--ink);box-shadow:inset 0 0 0 1px rgba(110,231,255,.35)}
 .items{display:flex;flex-direction:column;gap:8px;overflow-y:auto;max-height:52vh;min-height:0;padding-right:2px}
 .item{display:grid;grid-template-columns:64px 1fr auto;gap:12px;align-items:center;padding:10px;border-radius:12px;background:rgba(143,151,201,.07)}
@@ -825,10 +826,16 @@ async function logout(){
 }
 
 const NAME_RE = /^[A-Za-z0-9_-]{3,16}$/;
+// username-only accounts log in with a stand-in address that is never sent any email
+const NAME_DOMAIN = '@players.starhop-game.github.io';
+const nameEmail = name => name.trim().toLowerCase() + NAME_DOMAIN;
+const isNameAcct = email => !!email && email.toLowerCase().endsWith(NAME_DOMAIN);
+const loginName = email => isNameAcct(email) ? email.slice(0, -NAME_DOMAIN.length) : email;
+let signupWith = 'email';   // email | name
 function authError(e){
   const c = (e && e.code) || '';
   if (c==='taken') return 'That callsign is taken. Try another.';
-  if (c==='auth/invalid-credential' || c==='auth/wrong-password' || c==='auth/user-not-found' || c==='auth/invalid-login-credentials') return 'That email or password is wrong.';
+  if (c==='auth/invalid-credential' || c==='auth/wrong-password' || c==='auth/user-not-found' || c==='auth/invalid-login-credentials') return 'That username, email or password is wrong.';
   if (c==='auth/invalid-email') return 'That doesn’t look like an email address.';
   if (c==='auth/email-already-in-use') return 'An account with this email already exists. Log in instead.';
   if (c==='auth/weak-password') return 'Use a password with at least 6 characters.';
@@ -857,11 +864,13 @@ async function createProfile(name){
   lastBoardBest = 0;
   return {...start, callsign:name};
 }
-async function signup(name, email, pass){
+async function signup(name, email, pass, pass2){
   const err=$('authErr'), go=$('authGo');
-  name=name.trim(); email=email.trim();
-  if (!NAME_RE.test(name)){ err.textContent='Callsign: use 3 to 16 letters, numbers, - or _.'; return; }
+  const noEmail = email===null;
+  name=name.trim(); email = noEmail ? nameEmail(name) : email.trim();
+  if (!NAME_RE.test(name)){ err.textContent=(noEmail?'Username':'Callsign')+': use 3 to 16 letters, numbers, - or _.'; return; }
   if (pass.length < 6){ err.textContent='Use a password with at least 6 characters.'; return; }
+  if (noEmail && pass !== pass2){ err.textContent='The two passwords don’t match.'; return; }
   go.disabled=true; err.textContent='';
   try {
     const csRef = fb.F.doc(fb.db,'callsigns',name.toLowerCase());
@@ -872,18 +881,19 @@ async function signup(name, email, pass){
     uid = cred.user.uid; userEmail = cred.user.email || email;
     try {
       const data = await createProfile(name);
-      try { await fb.A.sendEmailVerification(cred.user); } catch(e){}
+      if (!noEmail){ try { await fb.A.sendEmailVerification(cred.user); } catch(e){} }
       pendingSignup = false;
       track('signups');
       login(data, false);
-      setTimeout(()=>{ setSync(''); toastNote(`Welcome, ${name}! We sent a verification link to ${userEmail}.`); }, 50);
+      setTimeout(()=>{ setSync(''); toastNote(noEmail ? `Welcome, ${name}! Log in with your username and password on any device.` : `Welcome, ${name}! We sent a verification link to ${userEmail}.`); }, 50);
     } catch(e){
       // account exists but the callsign step failed: ask for a callsign next
       pendingSignup = false; acctState='noprofile'; authView='callsign'; renderAuth(); renderAcct();
       $('authErr').textContent = authError(e);
     }
   } catch(e){
-    pendingSignup = false; go.disabled=false; err.textContent = authError(e);
+    pendingSignup = false; go.disabled=false;
+    err.textContent = noEmail && e && e.code==='auth/email-already-in-use' ? 'That username is taken. Try another.' : authError(e);
   }
 }
 async function finishProfile(name){
@@ -897,12 +907,14 @@ async function finishProfile(name){
 async function doLogin(email, pass){
   const err=$('authErr'), go=$('authGo');
   go.disabled=true; err.textContent='';
-  try { await fb.A.signInWithEmailAndPassword(fb.auth, email.trim(), pass); }   // onAuthStateChanged takes it from here
+  email = email.trim(); if (email && !email.includes('@')) email = nameEmail(email);
+  try { await fb.A.signInWithEmailAndPassword(fb.auth, email, pass); }   // onAuthStateChanged takes it from here
   catch(e){ go.disabled=false; err.textContent=authError(e); }
 }
 async function doReset(email){
   const err=$('authErr'), go=$('authGo'), ok=$('authOk');
   email=email.trim(); if (!email){ err.textContent='Enter the email you signed up with.'; return; }
+  if (!email.includes('@') || isNameAcct(email)){ err.textContent='Accounts made with only a username have no email, so their password can’t be reset. Log in on a device where you’re still signed in, or make a new pilot.'; return; }
   go.disabled=true; err.textContent='';
   try { await fb.A.sendPasswordResetEmail(fb.auth, email); ok.textContent='If an account uses that email, a reset link is on its way. Check your inbox and spam folder.'; }
   catch(e){ err.textContent = e && e.code==='auth/invalid-email' ? authError(e) : 'If an account uses that email, a reset link is on its way.'; }
@@ -1029,7 +1041,7 @@ function renderAuth(){
   if (acctState==='in' && authView!=='account' && authView!=='delete'){ showPanel('menu'); return; }
   if (acctState==='in' && authView==='account'){
     c.append(el('span','eyebrow','Account'), el('h2',null,'Your pilot'));
-    const kv = el('div','kv'); kv.append(el('span',null,'CALLSIGN'), el('span',null,callsign), el('span',null,'EMAIL'), el('span',null,userEmail||'—'),
+    const kv = el('div','kv'); kv.append(el('span',null,'CALLSIGN'), el('span',null,callsign), el('span',null, isNameAcct(userEmail)?'USERNAME':'EMAIL'), el('span',null,loginName(userEmail)||'—'),
       el('span',null,'BEST'), el('span',null,String(best)), el('span',null,'STARS'), el('span',null,'★'+bank));
     const priv = el('p','fine'); const pl = el('a',null,'Privacy policy'); pl.href='privacy.html'; pl.target='_blank'; pl.rel='noopener'; priv.append(pl);
     const row = el('div','row'); row.append(btn('ghost','MY PROFILE',()=>openProfile(uid, callsign, 'menu')), btn('ghost','LOG OUT',logout), btn('ghost danger','DELETE MY ACCOUNT',()=>{ authView='delete'; delVerified=false; renderAuth(); }));
@@ -1068,7 +1080,7 @@ function renderAuth(){
   let go;
   if (authView==='callsign' || acctState==='noprofile'){
     c.append(el('span','eyebrow','Sign up'), el('h2',null,'Pick your callsign'),
-      el('p',null, `You’re signed in${userEmail ? ' as '+userEmail : ''}. Choose the name other pilots see on the leaderboard.`));
+      el('p',null, `You’re signed in${userEmail ? ' as '+loginName(userEmail) : ''}. Choose the name other pilots see on the leaderboard.`));
     const [f1,i1] = field('CALLSIGN','suName','text','username',{maxLength:16,placeholder:'e.g. NovaRider'});
     go = btn('play','SAVE CALLSIGN',null); go.type='submit';
     form.append(f1, err, go);
@@ -1078,14 +1090,24 @@ function renderAuth(){
   } else if (authView==='signup'){
     c.append(el('span','eyebrow','Sign up'), el('h2',null,'Create your pilot'),
       el('p',null,'Save your progress to the cloud, play on any device and join the leaderboard.'));
-    const [f1,i1] = field('CALLSIGN','suName','text','username',{maxLength:16,placeholder:'e.g. NovaRider'});
+    const tabs = el('div','tabs two'); tabs.setAttribute('role','tablist');
+    for (const [k,t] of [['email','WITH EMAIL'],['name','USERNAME ONLY']]){
+      const b = btn(null, t, ()=>{ if (signupWith!==k){ signupWith=k; renderAuth(); } });
+      b.setAttribute('role','tab'); b.setAttribute('aria-selected', String(signupWith===k)); tabs.append(b);
+    }
+    const byName = signupWith==='name';
+    const [f1,i1] = field(byName ? 'USERNAME' : 'CALLSIGN','suName','text','username',{maxLength:16,placeholder:'e.g. NovaRider'});
     const [f2,i2] = field('EMAIL','suEmail','email','email',{placeholder:'you@example.com'});
     const [f3,i3] = field('PASSWORD','suPass','password','new-password',{placeholder:'At least 6 characters'});
+    const [f4,i4] = field('PASSWORD AGAIN','suPass2','password','new-password');
     go = btn('play','CREATE ACCOUNT',null); go.type='submit';
     const fine = el('p','fine', 'Your pilot starts fresh. Leaderboard scores come from runs you play while logged in. By creating an account you agree to the ');
     const pl = el('a',null,'privacy policy'); pl.href='privacy.html'; pl.target='_blank'; pl.rel='noopener'; fine.append(pl, '.');
-    form.append(f1,f2,f3, err, go, fine);
-    form.addEventListener('submit', e=>{ e.preventDefault(); signup(i1.value, i2.value, i3.value); });
+    if (byName){
+      const note = el('p','fine','Your username is also the name other pilots see. No email means a forgotten password can’t be reset, so keep it somewhere safe.');
+      form.append(tabs, f1, f3, f4, note, err, go, fine);
+    } else form.append(tabs, f1, f2, f3, err, go, fine);
+    form.addEventListener('submit', e=>{ e.preventDefault(); byName ? signup(i1.value, null, i3.value, i4.value) : signup(i1.value, i2.value, i3.value); });
     links.append(btn('link','Already have an account? Log in',()=>{ authView='login'; renderAuth(); }));
     setTimeout(()=>i1.focus({preventScroll:true}),30);
   } else if (authView==='reset'){
@@ -1099,7 +1121,7 @@ function renderAuth(){
     setTimeout(()=>i1.focus({preventScroll:true}),30);
   } else {
     c.append(el('span','eyebrow','Log in'), el('h2',null,'Welcome back, pilot'));
-    const [f1,i1] = field('EMAIL','liEmail','email','email',{placeholder:'you@example.com'});
+    const [f1,i1] = field('EMAIL OR USERNAME','liEmail','text','username',{placeholder:'you@example.com or NovaRider'});
     const [f2,i2] = field('PASSWORD','liPass','password','current-password');
     go = btn('play','LOG IN',null); go.type='submit';
     form.append(f1,f2, err, go);
