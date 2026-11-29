@@ -2,7 +2,7 @@
 
 A one-button space game. Orbit a planet, launch at the right moment, and hop from world to world before each one collapses.
 
-**Play:** https://orencohen211.github.io/starhop/
+**Play:** https://starhop-game.github.io/
 
 ## How to play
 - Tap, click or press **Space** to leave orbit. You fly off along the dotted aiming line.
