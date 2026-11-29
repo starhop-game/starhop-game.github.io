@@ -1,3 +1,0 @@
-User-agent: *
-Disallow: /starhop/stats.html
-Sitemap: https://orencohen211.github.io/starhop/sitemap.xml
