@@ -264,6 +264,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--flare);outline-
 .kv span:nth-child(odd){color:var(--muted);font-family:var(--display);font-size:12px;letter-spacing:.1em;align-self:center}
 .kv span:nth-child(even){overflow-wrap:anywhere}
 .who.click{cursor:pointer;background:none;border:none;color:inherit;padding:0}
+.who.click span{text-decoration:underline;text-decoration-color:rgba(143,151,201,.45);text-underline-offset:4px}
+.who.click:hover span{color:var(--orbit)}
 .rate{font-family:var(--display);font-size:15px;letter-spacing:.12em;color:var(--flare)}
 .rate .off{color:rgba(143,151,201,.3)}
 .rate.lg{font-size:44px;letter-spacing:.08em;line-height:1}
@@ -295,7 +297,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--flare);outline-
 
   <div class="panel" id="menu">
     <h1 class="logo">STARHOP</h1>
-    <p class="tag">Orbit a planet. Let go at the right moment. Drift into the next ring of gravity before this world collapses.</p>
+    <p class="tag">Orbit. Launch. Hop between worlds.</p>
     <div class="acct" id="acct"></div>
     <div class="stats">
       <div><span>Best</span><strong id="mBest">0</strong></div>
@@ -309,7 +311,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--flare);outline-
       <button class="ghost" id="achBtn" type="button">ACHIEVEMENTS</button>
       <button class="ghost storebtn" id="storeBtn1" type="button">★ STORE</button>
     </div>
-    <p class="how">Tap, click or <kbd>Space</kbd> to leave orbit.<br>Skip a planet for bonus points. Every landing earns ★, and so does every ★ you catch. Spend them on trails.</p>
+    <p class="how">Tap or <kbd>Space</kbd> to leave orbit.</p>
     <p class="foot"><button class="link" id="howBtn" type="button">Play the tutorial</button> · <button class="link" id="musicFoot" type="button">Music: on</button> · <button class="link" id="soundFoot" type="button">Sound: on</button> · <a class="link" href="privacy.html" target="_blank" rel="noopener">Privacy</a></p>
   </div>
 
@@ -1015,8 +1017,8 @@ function renderAcct(){
   if (acctState==='offline'){ a.append(el('span','who dim','Accounts are offline. Progress saves in this browser.')); return; }
   if (mode==='pilot'){
     const w=btn('who click','',()=>openAuth('account')); w.setAttribute('aria-label','Your account'); const d=avatarEl(uid, 30);
-    w.append(d, el('span',null,callsign));
-    a.append(w, btn('ghost','LEADERBOARD',()=>showPanel('ranks')), btn('ghost', incoming.length ? `FRIENDS · ${incoming.length} NEW` : 'FRIENDS', ()=>openFriends('menu')), btn('link','Account',()=>openAuth('account')));
+    w.append(d, el('span',null,callsign)); w.title='Your account';
+    a.append(w, btn('ghost','LEADERBOARD',()=>showPanel('ranks')), btn('ghost', incoming.length ? `FRIENDS · ${incoming.length} NEW` : 'FRIENDS', ()=>openFriends('menu')));
   } else if (acctState==='noprofile'){
     a.append(el('span','who dim','Almost done: pick a callsign'), btn('ghost','FINISH SIGN-UP',()=>openAuth('callsign')), btn('link','Log out',logout));
   } else {
