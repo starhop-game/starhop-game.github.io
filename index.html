@@ -1188,7 +1188,7 @@ function resize(){
   const r = cv.getBoundingClientRect(); DPR = Math.min(2, window.devicePixelRatio||1);
   const vw = Math.max(280, r.width), vh = Math.max(400, r.height);
   viewScale = duel && duel.phase!=='lobby' ? vw / DUEL_W : 1;
-  W = vw / viewScale; H = vh / viewScale;
+  W = viewScale===1 ? vw : DUEL_W; H = vh / viewScale;
   cv.width = Math.round(vw*DPR); cv.height = Math.round(vh*DPR);
 }
 addEventListener('resize', resize); resize();
@@ -1222,7 +1222,11 @@ function topPlanet(){ let t = planets[0]; for (const p of planets) if (p.idx > t
 // put a planet back into the list in its proper place (by its number)
 function restorePlanet(p){ p.broken = false; if (!planets.includes(p)){ planets.push(p); planets.sort((a,b)=>a.idx-b.idx); } }
 function addNextPlanet(){
-  const last = topPlanet();
+  // in a 1v1, each planet gets its own random stream from the shared seed, so both players build exactly the same map
+  if (duel) rnd = mulberry32((duel.seed ^ Math.imul(nextIdx, 2654435761)) >>> 0);
+  const top = topPlanet();
+  // build from where the last planet started, not where it has drifted to, so the map never depends on timing
+  const last = {x: top.sx ?? top.x, y: top.y};
   const hz = pickHazard(nextIdx);
   const gap = 165 + rnd()*70 + Math.min(40, nextIdx*1.2) + (hz ? 80 : 0);
   const p0 = makePlanet(0,0,nextIdx);
@@ -1238,6 +1242,7 @@ function addNextPlanet(){
     p0.x = Math.min(W-margin, Math.max(margin, h.x + (rnd()-.5)*p0.R*0.6));
     p0.y = Math.min(p0.y, h.y - (p0.R + 30));
   }
+  p0.sx = p0.x;
   planets.push(p0);
   if (hz) addHazard(hz, last, p0);
   // missions have no floating stars: their only reward is for completing them
@@ -1384,7 +1389,7 @@ function reset(){
   rnd = curMission ? mulberry32(curMission.seed) : duel ? mulberry32(duel.seed) : Math.random;
   hazards = [];
   planets=[]; stars=[]; parts=[]; trail=[]; pops=[]; fx=[]; flash=0; score=0; maxIdx=0; runStars=0; nextIdx=1; shake=0;
-  const p = makePlanet(W/2, 0, 0); p.vx=0; if (!(curMission && curMission.collapse)) p.w=1.9; planets.push(p);
+  const p = makePlanet(W/2, 0, 0); p.vx=0; p.sx=p.x; if (!(curMission && curMission.collapse)) p.w=1.9; planets.push(p);
   camY = p.y - H*0.68;
   while (topPlanet().y > camY - H) addNextPlanet();
   ship = {mode:'orbit', p, a:-Math.PI/2, oR:p.R, x:0,y:0,vx:0,vy:0, ft:0, otime:0, from:null};
