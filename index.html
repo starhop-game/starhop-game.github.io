@@ -1327,8 +1327,8 @@ function drawHazards(c){
       c.fillStyle='rgba(192,132,252,.6)'; c.fillText('WORMHOLE', h.ox, h.oy+28);
       c.fillStyle='rgba(255,140,66,.6)'; c.fillText('↑ EXIT', h.x, h.y+26);
     } else if (h.type==='bh'){
-      // pull range: a solid, bright orange ring with a soft glow
-      c.save(); c.strokeStyle='rgb(255,140,40)'; c.lineWidth=2.5; c.shadowColor='rgba(255,140,40,.8)'; c.shadowBlur=10;
+      // pull range: a dashed orange ring, half line and half gap
+      c.save(); c.strokeStyle='rgba(255,140,40,.5)'; c.lineWidth=2; c.setLineDash([10,10]);
       c.beginPath(); c.arc(h.x,h.y,BH_PULL,0,Math.PI*2); c.stroke(); c.restore();
       const g = c.createRadialGradient(h.x,h.y,7,h.x,h.y,28); g.addColorStop(0,'rgba(255,170,80,.0)'); g.addColorStop(0.45,'rgba(255,140,66,.55)'); g.addColorStop(1,'rgba(255,140,66,0)');
       c.fillStyle=g; c.beginPath(); c.arc(h.x,h.y,28,0,Math.PI*2); c.fill();
