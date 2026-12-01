@@ -3248,11 +3248,16 @@ function showMResult(win){
 $('missionsBtn').addEventListener('click', ()=>showPanel('missions'));
 $('missionsBack').addEventListener('click', ()=>showPanel('menu'));
 
+let replayTut = false;
 function start(){
   curMission=null;
   reset(); state='play'; runStartBest=best;
   hideTip(); tut = null;
-  if (!_store.tutDone){ tut = {step:1}; showTip(1); track('tutorialStarts'); }
+  // the tutorial runs only for brand-new players, or when asked for from the menu
+  const flown = games>0 || best>0 || (life.flights||0)>0 || (life.jumps||0)>0;
+  if (flown && !_store.tutDone){ _store.tutDone = true; flush(); }
+  if (replayTut || !_store.tutDone){ tut = {step:1}; showTip(1); track('tutorialStarts'); }
+  replayTut = false;
   track('runs'); runClock = 0;
   runDouble=false; if (doubles>0){ doubles--; runDouble=true; saveProgress(true); }
   shieldReady = shields>0;
@@ -3269,7 +3274,7 @@ function showOver(){
   setTimeout(()=>$('againBtn').focus({preventScroll:true}),50);
 }
 $('playBtn').addEventListener('click', start);
-$('howBtn').addEventListener('click', ()=>{ _store.tutDone = false; flush(); start(); });
+$('howBtn').addEventListener('click', ()=>{ replayTut = true; start(); });
 $('againBtn').addEventListener('click', start);
 $('overMenu').addEventListener('click', ()=>showPanel('menu'));
 $('overRanks').addEventListener('click', ()=>{ prevPanel='over'; $('over').hidden=true; $('ranksPanel').hidden=false; renderRanks(); checkAdmin(); });
