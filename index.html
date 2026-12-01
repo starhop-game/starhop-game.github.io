@@ -568,7 +568,7 @@ let best=0, bank=0, games=0, owned=['comet'], equipped='comet';
 let ships=['dart'], shipEq='dart', upg={core:0,magnet:0,sight:0,lucky:0,ammo:0}, shields=0, doubles=0;
 // lifetime stats (shown in the Stats window); they start counting from the first run after this update
 const LIFE_KEYS = ['flights','points','time','longest','jumps','landings','skips','planetsSkipped','bigSkip',
-  'starsEarned','starsSpent','starsCaught','wormholes','bounces','glass','shieldSaves',
+  'starsEarned','starsSpent','starsCaught','wormholes','bounces','glass','shieldSaves','shots','rocksShot','bumpersShot',
   'dCollapse','dLost','dCrash','dBlackHole','dAsteroid','dTime','mAttempts',
   'duels','duelWins','duelLosses','duelDraws','duelBest','duelPoints','duelStreak','duelBestStreak'];
 let life = {}, runClock = 0, achs = [], showBadges = [];
@@ -1972,6 +1972,10 @@ function renderStats(){
     ['SPACE', [
       ['Wormholes used', fmtNum(L.wormholes)], ['Bumper bounces', fmtNum(L.bounces)],
       ['Glass planets shattered', fmtNum(L.glass)], ['Shield saves', fmtNum(L.shieldSaves)],
+    ]],
+    ['SHOOTING', [
+      ['Total shots', fmtNum(L.shots)], ['Successful shots', fmtNum(L.rocksShot+L.bumpersShot), L.shots ? Math.round((L.rocksShot+L.bumpersShot)/L.shots*100)+'% hit something' : null, 'gold'],
+      ['Asteroids hit', fmtNum(L.rocksShot)], ['Bumpers hit', fmtNum(L.bumpersShot)],
     ]],
     ['HOW FLIGHTS ENDED', [
       ...deaths.map(([label,n])=>[label, fmtNum(n), totalDeaths ? Math.round(n/totalDeaths*100)+'% of endings' : null]),
