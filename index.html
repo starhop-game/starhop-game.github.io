@@ -293,7 +293,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--flare);outline-
     <div class="dside r" id="dOp"><span class="dname" id="dOpName">RIVAL</span><span class="dscore" id="dOpScore">0</span><span class="dstate" id="dOpState">FLYING</span></div>
   </div>
   <div class="duelinvite" id="duelInvite" role="alert" hidden></div>
-  <button class="firebtn" id="fireBtn" type="button" aria-label="Shoot" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/></svg><b id="fireN">2</b></button>
+  <button class="firebtn" id="fireBtn" type="button" aria-label="Shoot" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/></svg><b id="fireN">1</b></button>
   <div class="hud" id="hud" hidden>
     <div class="hleft"><div class="score" id="score">0</div><div class="goal" id="hGoal" hidden></div></div>
     <div class="side">
@@ -522,7 +522,7 @@ const UPGRADES = [
   {id:'magnet', tag:'MAG',  name:'STAR MAGNET', costs:[25,50,90],  desc:'Pulls in nearby ★ from farther away, per level.'},
   {id:'sight',  tag:'AIM',  name:'LONG SIGHT',  costs:[20,45],     desc:'A longer aiming line that shrinks less as you climb.'},
   {id:'lucky',  tag:'LUCK', name:'LUCKY HOPS',  costs:[40,80,130], desc:'Each level adds a 15% chance a landing pays 2 ★.'},
-  {id:'ammo',   tag:'AMMO', name:'EXTRA ROUNDS', costs:[40,80,130], desc:'One more shot per flight, per level: up to 5.'},
+  {id:'ammo',   tag:'AMMO', name:'EXTRA ROUNDS', costs:[40,80], desc:'One more shot per flight, per level: up to 3.'},
 ];
 const POWERS = [
   {id:'shields', tag:'SHLD', name:'SHIELD',       cost:15, max:5, desc:'Saves you once from a crash, the edge or a collapse. One is used per run, automatically.'},
@@ -530,7 +530,7 @@ const POWERS = [
 ];
 const TRAIL_DESC = {comet:'Cool cyan. The starter trail.', ember:'Warm orange sparks.', gold:'Bright solar gold.',
   aurora:'Drifts between green and violet.', prism:'Cycles through every colour.'};
-const UPG_MAX = {core:3, magnet:3, sight:2, lucky:3, ammo:3};
+const UPG_MAX = {core:3, magnet:3, sight:2, lucky:3, ammo:2};
 const MISSION_IDS = Array.from({length:20}, (_,i)=>'m'+(i+1));
 let missionsDone = [], rates = {};
 const THEMES = [
@@ -1464,7 +1464,7 @@ function reset(){
   rnd = curMission ? mulberry32(curMission.seed) : duel ? mulberry32(duel.seed) : Math.random;
   hazards = [];
   planets=[]; stars=[]; parts=[]; trail=[]; pops=[]; fx=[]; flash=0; score=0; maxIdx=0; runStars=0; nextIdx=1; shake=0;
-  shots=[]; ammo = 2 + U('ammo'); refreshFire();
+  shots=[]; ammo = 1 + U('ammo'); refreshFire();
   const p = makePlanet(W/2, 0, 0); p.vx=0; p.sx=p.x; if (!(curMission && curMission.collapse)) p.w=1.9; planets.push(p);
   camY = p.y - H*0.68;
   while (topPlanet().y > camY - H) addNextPlanet();
