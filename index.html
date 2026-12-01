@@ -42,6 +42,14 @@ body{height:100%;background:var(--void);color:var(--ink);font-family:var(--body)
 #app{position:relative;height:100%;max-width:520px;margin:0 auto;overflow:hidden;
   background:radial-gradient(120% 80% at 50% 0%, var(--void-2), var(--void) 70%)}
 canvas{display:block;width:100%;height:100%;touch-action:none;cursor:pointer}
+.firebtn{position:absolute;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:6;width:68px;height:68px;border-radius:50%;
+  border:2px solid rgba(255,140,40,.75);background:rgba(40,16,8,.55);color:#ffb070;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;box-shadow:0 0 18px rgba(255,140,40,.25);pointer-events:auto}
+.firebtn svg{width:26px;height:26px}
+.firebtn b{font:700 13px var(--display);letter-spacing:.06em;color:#ffd0a0}
+.firebtn:active{transform:scale(.94)}
+.firebtn.empty{border-color:rgba(143,151,201,.3);color:rgba(143,151,201,.5);background:rgba(11,13,31,.4);box-shadow:none}
+.firebtn.empty b{color:rgba(143,151,201,.6)}
 .hud{position:absolute;inset:0 0 auto 0;display:flex;justify-content:space-between;align-items:flex-start;
   padding:14px max(16px, env(safe-area-inset-left,0px)) 0;pointer-events:none;font-family:var(--display)}
 .score{font-size:44px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;text-shadow:0 0 18px rgba(110,231,255,.35)}
@@ -285,6 +293,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--flare);outline-
     <div class="dside r" id="dOp"><span class="dname" id="dOpName">RIVAL</span><span class="dscore" id="dOpScore">0</span><span class="dstate" id="dOpState">FLYING</span></div>
   </div>
   <div class="duelinvite" id="duelInvite" role="alert" hidden></div>
+  <button class="firebtn" id="fireBtn" type="button" aria-label="Shoot" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/></svg><b id="fireN">2</b></button>
   <div class="hud" id="hud" hidden>
     <div class="hleft"><div class="score" id="score">0</div><div class="goal" id="hGoal" hidden></div></div>
     <div class="side">
@@ -513,6 +522,7 @@ const UPGRADES = [
   {id:'magnet', tag:'MAG',  name:'STAR MAGNET', costs:[25,50,90],  desc:'Pulls in nearby ★ from farther away, per level.'},
   {id:'sight',  tag:'AIM',  name:'LONG SIGHT',  costs:[20,45],     desc:'A longer aiming line that shrinks less as you climb.'},
   {id:'lucky',  tag:'LUCK', name:'LUCKY HOPS',  costs:[40,80,130], desc:'Each level adds a 15% chance a landing pays 2 ★.'},
+  {id:'ammo',   tag:'AMMO', name:'EXTRA ROUNDS', costs:[40,80,130], desc:'One more shot per flight, per level: up to 5.'},
 ];
 const POWERS = [
   {id:'shields', tag:'SHLD', name:'SHIELD',       cost:15, max:5, desc:'Saves you once from a crash, the edge or a collapse. One is used per run, automatically.'},
@@ -520,7 +530,7 @@ const POWERS = [
 ];
 const TRAIL_DESC = {comet:'Cool cyan. The starter trail.', ember:'Warm orange sparks.', gold:'Bright solar gold.',
   aurora:'Drifts between green and violet.', prism:'Cycles through every colour.'};
-const UPG_MAX = {core:3, magnet:3, sight:2, lucky:3};
+const UPG_MAX = {core:3, magnet:3, sight:2, lucky:3, ammo:3};
 const MISSION_IDS = Array.from({length:20}, (_,i)=>'m'+(i+1));
 let missionsDone = [], rates = {};
 const THEMES = [
@@ -555,7 +565,7 @@ let launches=['none'], launchEq='none', lands=['none'], landEq='none';
 function theme(){ return THEMES.find(t=>t.id===themeEq) || THEMES[0]; }
 function applyTheme(){ const t = theme(); document.getElementById('app').style.background = `radial-gradient(120% 80% at 50% 0%, ${t.bg[0]}, ${t.bg[1]} 70%)`; }
 let best=0, bank=0, games=0, owned=['comet'], equipped='comet';
-let ships=['dart'], shipEq='dart', upg={core:0,magnet:0,sight:0,lucky:0}, shields=0, doubles=0;
+let ships=['dart'], shipEq='dart', upg={core:0,magnet:0,sight:0,lucky:0,ammo:0}, shields=0, doubles=0;
 // lifetime stats (shown in the Stats window); they start counting from the first run after this update
 const LIFE_KEYS = ['flights','points','time','longest','jumps','landings','skips','planetsSkipped','bigSkip',
   'starsEarned','starsSpent','starsCaught','wormholes','bounces','glass','shieldSaves',
@@ -1200,7 +1210,7 @@ const bg = Array.from({length:110},()=>({x:Math.random(),y:Math.random(),z:Math.
 // ---------- game state ----------
 let state='menu', planets=[], stars=[], parts=[], trail=[], pops=[], fx=[], flash=0;
 let hazards=[], curMission=null, mTime=0, mStars=0, mSkips=0, mClose=false, lastResult=null, rnd=Math.random;
-let ship, camY=0, score=0, maxIdx=0, runStars=0, time=0, shake=0, nextIdx=0, deathCause='';
+let shots=[], ammo=0, ship, camY=0, score=0, maxIdx=0, runStars=0, time=0, shake=0, nextIdx=0, deathCause='';
 const LAUNCH_SPEED = 430;
 
 function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
@@ -1279,6 +1289,70 @@ function addHazard(type, a, b){
   }
 }
 const BH_PULL = 130;   // how far a black hole's pull reaches
+// ---------- shooting ----------
+const SHOT_SPEED = 620;
+let fireShown = null, fireCount = null;
+function refreshFire(){
+  const show = state==='play' && !tut;
+  if (show !== fireShown){ fireShown = show; $('fireBtn').hidden = !show; }
+  if (ammo !== fireCount){ fireCount = ammo; $('fireN').textContent = ammo; $('fireBtn').classList.toggle('empty', ammo<=0); $('fireBtn').setAttribute('aria-label', `Shoot (${ammo} left)`); }
+}
+function shoot(){
+  if (state!=='play' || tut || !ship) return;
+  if (ammo <= 0){ beep(160,0.08,'square',0.03,0); return; }
+  const s = ship; let dx, dy;
+  if (s.mode==='orbit'){ const d=s.p.dir; dx=-Math.sin(s.a)*d; dy=Math.cos(s.a)*d; }    // straight ahead along the orbit
+  else { const v=Math.hypot(s.vx,s.vy)||1; dx=s.vx/v; dy=s.vy/v; }                     // the way you're flying
+  ammo--; life.shots = (life.shots||0)+1; refreshFire();
+  shots.push({x:s.x+dx*12, y:s.y+dy*12, vx:dx*SHOT_SPEED, vy:dy*SHOT_SPEED, t:0, tr:[]});
+  beep(980,0.07,'sawtooth',0.04,-600);
+}
+function shotHit(x, y, col, n){ burst(x,y,col,n||16,170); shake = Math.max(shake, 4); }
+function shotStep(dt){
+  for (const b of shots){
+    b.tr.push(b.x, b.y); if (b.tr.length > 12) b.tr.splice(0,2);
+    // black holes bend bullets just like they bend ships
+    for (const h of hazards) if (h.type==='bh'){
+      const dx=h.x-b.x, dy=h.y-b.y, d=Math.hypot(dx,dy);
+      if (d < 12){ b.dead = true; ring(h.x,h.y,4,20,0.3,'255,140,40',2); break; }
+      if (d < BH_PULL){ const acc = Math.min(1300, 4e6/(d*d)); b.vx += dx/d*acc*dt; b.vy += dy/d*acc*dt; }
+    }
+    if (b.dead) continue;
+    b.x += b.vx*dt; b.y += b.vy*dt; b.t += dt;
+    for (let i=hazards.length-1; i>=0 && !b.dead; i--){
+      const h = hazards[i];
+      if (h.type==='bump' && Math.hypot(b.x-h.x, b.y-h.y) < h.r+4){
+        hazards.splice(i,1); b.dead = true; life.bumpersShot = (life.bumpersShot||0)+1;
+        shotHit(h.x,h.y,'255,94,168',24); ring(h.x,h.y,h.r,h.r+30,0.35,'255,94,168',2); beep(220,0.18,'square',0.05,-120);
+        pops.push({x:h.x, y:h.y-18, t:0, text:'BUMPER DOWN'});
+      } else if (h.type==='belt' && Math.abs(b.y-h.y) < 20){
+        for (let k=h.rocks.length-1; k>=0; k--){ const r=h.rocks[k];
+          if (Math.hypot(r.x-b.x, h.y+r.dy-b.y) < r.r+4){
+            h.rocks.splice(k,1); b.dead = true; life.rocksShot = (life.rocksShot||0)+1;
+            shotHit(r.x, h.y+r.dy, '200,170,140', 18); beep(140,0.16,'sawtooth',0.05,-60);
+            break; }
+        }
+      }
+    }
+    if (b.dead) continue;
+    for (const p of planets) if (Math.hypot(b.x-p.x, b.y-p.y) < p.r){ b.dead = true; burst(b.x,b.y,'255,176,112',8,90); break; }
+    const sy = b.y - camY;
+    if (b.t > 2.4 || b.x < -40 || b.x > W+40 || sy < -80 || sy > H+80) b.dead = true;
+  }
+  shots = shots.filter(b => !b.dead);
+}
+function drawShots(c){
+  for (const b of shots){
+    c.lineCap='round';
+    for (let i=2; i<b.tr.length; i+=2){
+      const a = i/b.tr.length; c.strokeStyle=`rgba(255,150,60,${a*0.6})`; c.lineWidth=3*a;
+      c.beginPath(); c.moveTo(b.tr[i-2],b.tr[i-1]); c.lineTo(b.tr[i],b.tr[i+1]); c.stroke();
+    }
+    c.fillStyle='#ffe2b8'; c.shadowColor='rgba(255,150,60,.9)'; c.shadowBlur=10;
+    c.beginPath(); c.arc(b.x,b.y,3.2,0,Math.PI*2); c.fill(); c.shadowBlur=0;
+  }
+  c.lineCap='butt';
+}
 function hazardStep(s, dt){
   for (const h of hazards){
     if (h.type==='belt') for (const r of h.rocks){ r.x += h.vx*dt; r.rot += dt*h.vx*0.01;
@@ -1390,6 +1464,7 @@ function reset(){
   rnd = curMission ? mulberry32(curMission.seed) : duel ? mulberry32(duel.seed) : Math.random;
   hazards = [];
   planets=[]; stars=[]; parts=[]; trail=[]; pops=[]; fx=[]; flash=0; score=0; maxIdx=0; runStars=0; nextIdx=1; shake=0;
+  shots=[]; ammo = 2 + U('ammo'); refreshFire();
   const p = makePlanet(W/2, 0, 0); p.vx=0; p.sx=p.x; if (!(curMission && curMission.collapse)) p.w=1.9; planets.push(p);
   camY = p.y - H*0.68;
   while (topPlanet().y > camY - H) addNextPlanet();
@@ -1448,6 +1523,7 @@ function capture(p){
 }
 function die(cause){
   if (state!=='play') return;
+  shots = [];
   if (tut){ tutMissed(); return; }
   if (duel){ duelDie(cause); return; }
   if (curMission){
@@ -1639,7 +1715,7 @@ function update(dt){
     const sy = s.y - camY;
     if (state==='play' && s.mode==='fly' && (s.x<-24 || s.x>W+24 || sy>H+30)) die('Lost in deep space');
   }
-  if (state==='play') hazardStep(s, dt);
+  if (state==='play'){ hazardStep(s, dt); if (state==='play') shotStep(dt); }
   if (state!=='play' && state!=='dead') return;
   const reach = 20 + U('magnet')*24;
   for (const st of stars){
@@ -1755,6 +1831,7 @@ function draw(){
     }
     ctx.lineCap='butt';
   }
+  drawShots(ctx);
   if (ship && state!=='dead' && state!=='spectate'){
     let ang;
     if (ship.mode==='orbit'){
@@ -3197,6 +3274,9 @@ $('soundFoot').addEventListener('click', ()=>{ muted=!muted; saveProgress(false)
 $('pSound').addEventListener('click', ()=>{ muted=!muted; saveProgress(false); refreshUI(); });
 $('pMusic').addEventListener('click', ()=>setMusic(!musicOn));
 cv.addEventListener('pointerdown', e=>{ e.preventDefault(); launch(); });
+$('fireBtn').addEventListener('pointerdown', e=>{ e.preventDefault(); e.stopPropagation(); shoot(); });
+$('fireBtn').addEventListener('mousedown', e=>e.preventDefault());   // don't take keyboard focus away from the game
+$('fireBtn').addEventListener('click', e=>{ e.stopPropagation(); if (e.detail===0) shoot(); });   // keyboard activation only
 addEventListener('keydown', e=>{
   if (state==='shieldAsk'){
     if (e.code==='Space' || e.code==='Enter'){ e.preventDefault(); useShield(); }
@@ -3207,6 +3287,7 @@ addEventListener('keydown', e=>{
     if (state==='play' && canPause()){ e.preventDefault(); pauseGame(); return; }
     if (state==='paused'){ e.preventDefault(); resumeGame(); return; }
   }
+  if (e.code==='KeyF' && state==='play'){ e.preventDefault(); shoot(); return; }
   if (e.code==='Space' || e.code==='ArrowUp'){
     const tag = document.activeElement && document.activeElement.tagName;
     if (state==='play'){ e.preventDefault(); launch(); }
@@ -3220,7 +3301,7 @@ initAccount();
 let last = performance.now();
 function frame(now){
   const dt = Math.min(0.033, (now-last)/1000); last = now;
-  try { update(dt); draw(); } catch(err){ console.error(err); }
+  try { update(dt); draw(); refreshFire(); } catch(err){ console.error(err); }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
