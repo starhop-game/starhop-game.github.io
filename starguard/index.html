@@ -58,6 +58,8 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--flare);outline-offs
 .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:10px}
 .act{font:700 13px var(--display);letter-spacing:.1em;border:none;border-radius:999px;padding:10px 18px;background:var(--orbit);color:#00262e}
 .act.gold{background:var(--flare);color:#2a1d00}
+.act.danger-act{background:#ff5d7a;color:#2a0610}
+#endRow .how{flex-basis:100%;text-align:center}
 .act:disabled{opacity:.4;cursor:default}
 .ghost{font:700 13px var(--display);letter-spacing:.1em;border-radius:999px;padding:10px 18px;background:transparent;color:var(--ink);border:1px solid var(--line)}
 .ghost.danger{color:#ff8fa3;border-color:rgba(255,93,122,.5)}
@@ -1177,9 +1179,13 @@ function refreshMenu(){
   const row = $('endRow'); row.textContent = '';
   if (run){
     row.append(btn('act', `CONTINUE · ${stage(st(run.cycle, run.wave + 1))}`, ()=>{ sfx('click'); startEndless(true); }));
+    // NEW RUN asks first: confirm replaces the saved run, cancel goes back
     const fresh = btn('ghost', 'NEW RUN', ()=>{
-      if (fresh.dataset.sure){ sfx('click'); startEndless(false); return; }
-      fresh.dataset.sure = '1'; fresh.textContent = 'TAP AGAIN: REPLACE SAVED RUN?'; fresh.classList.add('danger'); });
+      sfx('click'); row.textContent = '';
+      row.append(el('p', 'how', 'Start a new run? Your saved run will be replaced.'),
+        btn('act danger-act', 'YES, NEW RUN', ()=>{ sfx('click'); startEndless(false); }),
+        btn('ghost', 'CANCEL', ()=>{ sfx('click'); refreshMenu(); }));
+    });
     row.append(fresh);
   } else row.append(btn('act', 'START RUN', ()=>{ sfx('click'); startEndless(false); }));
   renderUpgrades();
