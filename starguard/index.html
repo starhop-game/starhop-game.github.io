@@ -458,11 +458,11 @@ const power = () => 1 + 0.08*prog.upg.power;
 function setupBoard(lv){
   level = lv; buildPath(lv.path);
   towers = []; enemies = []; shots = []; fx = []; parts = []; pops = []; spawnQ = []; wave = 0; waveActive = false; sel = null; runStars = 0; kills = 0;
-  maxLives = BASE_LIVES + 3*prog.upg.hull; lives = maxLives; credits = lv.credits + 30*prog.upg.credits; speed = 1; hurt = 0; stationHit = 0;
+  maxLives = BASE_LIVES + 3*prog.upg.hull; lives = maxLives; credits = lv.credits + 30*prog.upg.credits; speed = store.speed===2 ? 2 : 1; hurt = 0; stationHit = 0;
 }
 function enterPlay(){
   state = 'play'; hidePanels(); $('hud').hidden = false; $('bottom').hidden = false; $('sheet').hidden = true; placeWaveBtn();
-  $('speedBtn').textContent = '1×'; $('speedBtn').classList.remove('on');
+  $('speedBtn').textContent = speed+'×'; $('speedBtn').classList.toggle('on', speed===2);
   updateHud(); sfx('wave'); startMusic();
 }
 function startMission(i){ mode = 'missions'; lvIdx = i; setupBoard(LEVELS[i]); enterPlay(); }
@@ -782,8 +782,7 @@ function drawTower(c, type, lvl, x, y, s, ang, flash){
   c.restore();
   if (lvl>=3){ c.save(); c.translate(x, y); c.rotate(time*.9); c.strokeStyle = 'rgba(255,207,90,.9)'; c.lineWidth = 2; c.shadowColor = '#ffcf5a'; c.shadowBlur = 12;
     for (let k=0;k<3;k++){ c.beginPath(); c.arc(0,0,s*.47,k*2.094,k*2.094+1.4); c.stroke(); } c.restore();
-    const cw = s*.16, cy = y - s*.5; c.save(); c.fillStyle = '#ffcf5a'; c.shadowColor = '#ffcf5a'; c.shadowBlur = 8; c.beginPath();
-    c.moveTo(x-cw, cy+cw*.5); c.lineTo(x-cw, cy-cw*.35); c.lineTo(x-cw*.5, cy+cw*.05); c.lineTo(x, cy-cw*.6); c.lineTo(x+cw*.5, cy+cw*.05); c.lineTo(x+cw, cy-cw*.35); c.lineTo(x+cw, cy+cw*.5); c.closePath(); c.fill(); c.restore(); }
+  }
   if (lvl>0){ c.fillStyle = '#ffcf5a'; c.shadowColor = '#ffcf5a'; c.shadowBlur = 6; for (let k=0;k<lvl;k++){ c.beginPath(); c.arc(x - (lvl-1)*4 + k*8, y + s*.4 + 3, 2.4, 0, Math.PI*2); c.fill(); } c.shadowBlur = 0; }
 }
 function drawEnemy(en){
@@ -949,7 +948,7 @@ function resume(){ if (state!=='paused') return; state = 'play'; $('pausePanel')
 
 cv.addEventListener('pointerdown', e => { e.preventDefault(); onTap(e); });
 $('waveBtn').addEventListener('click', callWave);
-$('speedBtn').addEventListener('click', ()=>{ speed = speed===1 ? 2 : 1; sfx('click'); $('speedBtn').textContent = speed+'×'; $('speedBtn').classList.toggle('on', speed===2); });
+$('speedBtn').addEventListener('click', ()=>{ speed = speed===1 ? 2 : 1; store.speed = speed; writeLocal(); sfx('click'); $('speedBtn').textContent = speed+'×'; $('speedBtn').classList.toggle('on', speed===2); });
 $('pauseBtn').addEventListener('click', ()=>{ sfx('click'); pause(); });
 $('resumeBtn').addEventListener('click', ()=>{ sfx('click'); resume(); });
 $('quitBtn').addEventListener('click', ()=>{ sfx('click'); const was = mode; showMenu(); if (was==='endless') openEndless(); else openMissions(); });
