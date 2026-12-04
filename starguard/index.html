@@ -95,7 +95,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--flare);outline-offs
 .upg small{color:var(--muted);font-size:12px}
 .pips{display:flex;gap:4px;margin-top:4px}.pips i{width:16px;height:5px;border-radius:3px;background:rgba(143,151,201,.25)}.pips i.f{background:var(--orbit);box-shadow:0 0 6px var(--orbit)}
 .upg .act,.upg .ghost{grid-row:1/4;grid-column:2;padding:8px 14px;font-size:12px}
-#statsPanel{justify-content:flex-start;padding-top:max(24px,env(safe-area-inset-top,0px))}
+#statsPanel,#upgPanel{justify-content:flex-start;padding-top:max(24px,env(safe-area-inset-top,0px))}
 .statbox{width:100%;max-width:420px;display:flex;flex-direction:column;gap:14px;text-align:left}
 .statbox h4{margin:0 0 6px;font:700 12px var(--display);letter-spacing:.2em;color:var(--orbit)}
 .tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
@@ -245,8 +245,28 @@ const UPGRADES = [
   {id:'hull',    name:'HARDENED HULL',   desc:'+3 station lives in every game.',     costs:[20,45]},
   {id:'power',   name:'OVERCHARGE',      desc:'+8% damage for every tower.',         costs:[25,55,90]},
   {id:'elite',   name:'ELITE SLOTS',     desc:'+1 tower that can reach level 4.',    costs:[30,50,75,105,140,180,225,275,330,390,455,525]},
+  {id:'blasterDmg', name:'BLASTER CALIBRATION', desc:'+10% Blaster damage per level.',                       costs:[20,40,70,110]},
+  {id:'pulseAmp',   name:'PULSE AMPLIFIER',     desc:'+8% Pulse damage and +5% radius per level.',                costs:[25,50,85,130]},
+  {id:'cryo',       name:'CRYO CORE',           desc:'Frost slows last 0.4 s longer and hit 15% harder per level.', costs:[20,40,70,110]},
+  {id:'railCap',    name:'RAIL CAPACITOR',      desc:'Railgun beams lose less damage per enemy they pierce.', costs:[30,60,100]},
+  {id:'optics',     name:'LONG-RANGE OPTICS',   desc:'+5% range for every tower per level.',                  costs:[35,70,120]},
+  {id:'loaders',    name:'RAPID LOADERS',       desc:'Every tower fires 5% faster per level.',                costs:[40,80,135]},
+  {id:'bulk',       name:'BULK ORDERS',         desc:'Towers and tower upgrades cost 5% less per level.',     costs:[30,65,110]},
+  {id:'salvage',    name:'SALVAGE CREW',        desc:'Selling refunds 5% more per level (up to 85%).',        costs:[15,35,60]},
 ];
 const BASE_LIVES = 20;
+// effective tower stats once the permanent upgrades are applied (damage here is before OVERCHARGE, which damage() adds)
+const UL = id => (prog && prog.upg && prog.upg[id]) || 0;
+function eff(type, lvl){
+  const L = TOWERS[type].lv[lvl]; if (!L) return null;
+  let dmg = L.dmg, range = L.range*(1 + .05*UL('optics')), rate = L.rate/(1 + .05*UL('loaders'));
+  if (type==='blaster') dmg *= 1 + .10*UL('blasterDmg');
+  if (type==='pulse'){ dmg *= 1 + .08*UL('pulseAmp'); range *= 1 + .05*UL('pulseAmp'); }
+  if (type==='frost') dmg *= 1 + .15*UL('cryo');
+  return {dmg, range, rate, slow:L.slow, up:L.up};
+}
+const costOf = c => Math.round(c * (1 - .05*UL('bulk')));
+const refundRate = () => .7 + .05*UL('salvage');
 // endless reboots: after wave 40 the station reboots into the next cycle (towers cleared, enemies tougher, stars worth more)
 const CYCLE_WAVES = 30;          // from this wave on, rebooting into the next cycle is offered (it's optional)
 const roman = n => { const m = [[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']]; let o = ''; for (const [v,r] of m) while (n >= v){ o += r; n -= v; } return o; };
@@ -653,7 +673,7 @@ function update(dt){
   }
   // towers
   for (const t of towers){
-    const T = TOWERS[t.type], L = T.lv[t.lvl];
+    const T = TOWERS[t.type], L = eff(t.type, t.lvl);
     t.flash = Math.max(0, t.flash - dt*6);
     // turn smoothly toward the current aim
     let da = t.aim - t.ang; while (da > Math.PI) da -= 2*Math.PI; while (da < -Math.PI) da += 2*Math.PI; t.ang += da*Math.min(1, dt*14);
@@ -673,7 +693,7 @@ function update(dt){
       const mx = cx + Math.cos(t.ang)*.32, my = cy + Math.sin(t.ang)*.32;
       shots.push({x:mx, y:my, target, dmg:L.dmg, rgb:T.rgb, spd:11, tr:[]}); stat('shots'); sfx('blaster');
     } else if (t.type==='frost'){
-      damage(target, L.dmg, false, 'frost'); target.slow = Math.max(target.slow, L.slow); target.slowT = 1.5;
+      damage(target, L.dmg, false, 'frost'); target.slow = Math.max(target.slow, L.slow); target.slowT = 1.5 + .4*UL('cryo');
       fx.push({type:'beam', x0:cx, y0:cy, x1:tp.x, y1:tp.y, t:0, dur:.14, rgb:T.rgb, w:3}); burst(tp.x, tp.y, T.rgb, 5, 1.2); sfx('frost');
     } else {
       // railgun: one straight shot that hits every enemy along the line
@@ -682,7 +702,7 @@ function update(dt){
       const hits = [];
       for (const en of enemies){ if (en.done || en.hp<=0) continue; const p = posAt(en.d), along = (p.x-cx)*dx + (p.y-cy)*dy;
         if (along < 0 || along > L.range) continue; if (Math.abs((p.x-cx)*dy - (p.y-cy)*dx) < ENEMIES[en.type].r + .12) hits.push([along, en]); }
-      hits.sort((a,b)=>a[0]-b[0]).forEach(([, en], k) => damage(en, L.dmg*Math.pow(0.75, k), true, 'rail'));
+      hits.sort((a,b)=>a[0]-b[0]).forEach(([, en], k) => damage(en, L.dmg*Math.pow(0.75 + .04*UL('railCap'), k), true, 'rail'));
       fx.push({type:'rail', x0:cx, y0:cy, x1:ex, y1:ey, t:0, dur:.35, rgb:T.rgb}); shakeT = Math.max(shakeT, .08); sfx('rail');
     }
   }
@@ -833,7 +853,7 @@ function draw(){
   drawStation(px(z.x), py(z.y));
   // selection and range
   if (sel){
-    const t = towerAt(sel.x, sel.y), r = t ? TOWERS[t.type].lv[t.lvl].range : null;
+    const t = towerAt(sel.x, sel.y), r = t ? eff(t.type, t.lvl).range : null;
     ctx.strokeStyle = 'rgba(255,207,90,.9)'; ctx.lineWidth = 2; ctx.shadowBlur = 0;
     ctx.beginPath(); ctx.arc(px(sel.x+.5), py(sel.y+.5), cs*.46, 0, Math.PI*2); ctx.stroke(); ctx.shadowBlur = 0;
     if (r){ ctx.fillStyle = 'rgba(110,231,255,.07)'; ctx.strokeStyle = 'rgba(110,231,255,.5)'; ctx.setLineDash([6,6]); ctx.lineDashOffset = -time*12;
@@ -1030,12 +1050,12 @@ function openSheet(){
     const opts = el('div', 'opts');
     for (const id of TOWER_IDS){
       const T = TOWERS[id], allowed = !rules.only || rules.only.includes(id), b = btn('opt', null, ()=>build(id));
-      b.disabled = !allowed || capped || credits < T.cost; if (allowed && !capped) b.dataset.need = T.cost;
-      b.append(towerIcon(id), el('b', null, T.name), el('i', null, allowed ? '◈ '+T.cost : 'NOT ALLOWED'), el('small', null, T.note)); opts.append(b);
+      b.disabled = !allowed || capped || credits < costOf(T.cost); if (allowed && !capped) b.dataset.need = costOf(T.cost);
+      b.append(towerIcon(id), el('b', null, T.name), el('i', null, allowed ? '◈ '+costOf(T.cost) : 'NOT ALLOWED'), el('small', null, T.note)); opts.append(b);
     }
     sh.append(opts);
   } else {
-    const T = TOWERS[t.type], L = T.lv[t.lvl], N = T.lv[t.lvl+1];
+    const T = TOWERS[t.type], L = eff(t.type, t.lvl), N = eff(t.type, t.lvl+1);
     const head = el('h3', 'shead', t.lvl >= 3 ? `${T.name} · ♛ ELITE` : `${T.name} · LEVEL ${t.lvl+1}`);
     if (t.lvl >= 3){ const rm = btn('mini', `REMOVE +◈ ${eliteRefund(t)}`, ()=>removeElite(t)); rm.title = 'Take this tower back to level 3 and free its elite slot'; head.append(rm); }
     sh.append(head, el('p', 'sub', T.note));
@@ -1050,7 +1070,7 @@ function openSheet(){
     const toElite = t.lvl+1 === 3, full = toElite && eliteCount() >= eliteCap();
     if (N && rules.noUpgrade) row.append(btn('ghost', 'UPGRADES OFF', ()=>{ sfx('deny'); }));
     else if (N && full) row.append(btn('ghost', `ELITE LIMIT ${eliteCount()}/${eliteCap()}`, ()=>{ sfx('deny'); toast('BUY MORE ELITE SLOTS WITH ★ IN UPGRADES'); }));
-    else if (N){ const u = btn('act gold', toElite ? `ELITE ◈ ${N.up}` : `UPGRADE ◈ ${N.up}`, ()=>upgradeTower(t)); u.disabled = credits < N.up; u.dataset.need = N.up; row.append(u); }
+    else if (N){ const c = costOf(N.up), u = btn('act gold', toElite ? `ELITE ◈ ${c}` : `UPGRADE ◈ ${c}`, ()=>upgradeTower(t)); u.disabled = credits < c; u.dataset.need = c; row.append(u); }
     else row.append(btn('ghost', 'MAX LEVEL', ()=>{}));
     row.append(btn('ghost danger', `SELL +◈ ${refund(t)}`, ()=>sell(t)), btn('ghost', 'CLOSE', closeSheet));
     sh.append(row);
@@ -1060,24 +1080,26 @@ function openSheet(){
 // level 4 ("elite") is limited: 1 tower to start, +1 for every ELITE SLOTS upgrade
 const eliteCap = () => 1 + (prog.upg.elite || 0);
 const eliteCount = () => towers.filter(t => t.lvl >= 3).length;
-function refund(t){ const T = TOWERS[t.type]; let spent = T.cost; for (let k=1;k<=t.lvl;k++) spent += T.lv[k].up; return Math.floor(spent*0.7); }
+function refund(t){ const T = TOWERS[t.type]; let spent = costOf(T.cost); for (let k=1;k<=t.lvl;k++) spent += costOf(T.lv[k].up); return Math.floor(spent*refundRate()); }
 function build(id){
   const T = TOWERS[id]; if (!sel || towerAt(sel.x, sel.y)) return;
   if ((rules.only && !rules.only.includes(id)) || (rules.maxTowers && towers.length >= rules.maxTowers)){ sfx('deny'); return; }
-  if (credits < T.cost){ sfx('deny'); return; }
-  credits -= T.cost; stat('credSpent', T.cost); stat('built_'+id); towers.push({type:id, lvl:0, x:sel.x, y:sel.y, cd:0, ang:-Math.PI/2, aim:-Math.PI/2, flash:1});
+  const cost = costOf(T.cost);
+  if (credits < cost){ sfx('deny'); return; }
+  credits -= cost; stat('credSpent', cost); stat('built_'+id); towers.push({type:id, lvl:0, x:sel.x, y:sel.y, cd:0, ang:-Math.PI/2, aim:-Math.PI/2, flash:1});
   burst(sel.x+.5, sel.y+.5, T.rgb, 18, 2); fx.push({type:'ring', x:sel.x+.5, y:sel.y+.5, r:.9, t:0, dur:.4, rgb:T.rgb}); sfx('build');
   updateHud(); closeSheet(); saveEndless();
 }
 function upgradeTower(t){
   const N = TOWERS[t.type].lv[t.lvl+1]; if (!N || rules.noUpgrade) return;
   if (t.lvl+1 === 3 && eliteCount() >= eliteCap()){ sfx('deny'); return; }
-  if (credits < N.up){ sfx('deny'); return; }
-  credits -= N.up; stat('credSpent', N.up); stat('upgrades'); if (t.lvl+1 === 3) stat('elites'); t.lvl++; t.flash = 1; burst(t.x+.5, t.y+.5, '255,207,90', 22, 2.2); fx.push({type:'ring', x:t.x+.5, y:t.y+.5, r:1.1, t:0, dur:.45, rgb:'255,207,90'}); sfx('upgrade');
+  const cost = costOf(N.up);
+  if (credits < cost){ sfx('deny'); return; }
+  credits -= cost; stat('credSpent', cost); stat('upgrades'); if (t.lvl+1 === 3) stat('elites'); t.lvl++; t.flash = 1; burst(t.x+.5, t.y+.5, '255,207,90', 22, 2.2); fx.push({type:'ring', x:t.x+.5, y:t.y+.5, r:1.1, t:0, dur:.45, rgb:'255,207,90'}); sfx('upgrade');
   updateHud(); openSheet(); saveEndless();
 }
 // takes a tower back from elite to level 3: 70% of the elite cost back, and its elite slot is free again
-const eliteRefund = t => Math.floor(TOWERS[t.type].lv[3].up * 0.7);
+const eliteRefund = t => Math.floor(costOf(TOWERS[t.type].lv[3].up) * refundRate());
 function removeElite(t){
   if (t.lvl < 3) return;
   const back = eliteRefund(t); credits += back; t.lvl = 2; t.flash = 1; stat('elitesRemoved');
