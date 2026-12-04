@@ -485,8 +485,12 @@ function saveEndless(){
 
 function makeWave(n){
   const q = [], endless = mode==='endless';
-  const count = Math.min(endless ? 40 : 99, 5 + n*2);
-  const hpm = level.hp * (1 + 0.17*(n-1)) * Math.pow(1.035, n-1) * (endless && n>20 ? Math.pow(1.025, n-20) : 1);
+  const count = Math.min(endless ? 60 : 99, 5 + n*2);
+  // endless gets much harder as it goes: health grows faster every wave, and enemies get quicker and tougher
+  const hpm = endless ? level.hp * (1 + 0.2*(n-1)) * Math.pow(1.075, n-1)
+                      : level.hp * (1 + 0.17*(n-1)) * Math.pow(1.035, n-1);
+  const spd = endless ? Math.min(1.6, 1 + 0.015*(n-1)) : 1, armor = endless ? Math.floor(n/6) : 0;
+  const gap = endless ? Math.max(.45, 1 - n*0.012) : 1;     // later endless waves also arrive packed tighter
   let t = 0;
   for (let i=0;i<count;i++){
     let type = 'drone';
@@ -494,9 +498,12 @@ function makeWave(n){
     if (n>=4 && i%5===2) type = 'tank';
     if (n>=7 && i%3===0) type = 'runner';
     if (n>=9 && i%4===3) type = 'tank';
-    q.push({t, type, hpm}); t += type==='runner' ? .45 : type==='tank' ? 1.1 : .75;
+    if (endless && n>=18 && i%3===2) type = 'tank';
+    q.push({t, type, hpm, spd, armor}); t += (type==='runner' ? .45 : type==='tank' ? 1.1 : .75) * gap;
   }
-  if (n%5===0){ const bosses = endless ? 1 + Math.floor(n/15) : 1; for (let k=0;k<bosses;k++) q.push({t:t+1.2+k*2.5, type:'boss', hpm: hpm*(1+n*0.04)}); }
+  if (n%5===0){ const bosses = endless ? 1 + Math.floor(n/10) : 1; for (let k=0;k<bosses;k++) q.push({t:t+1.2+k*2.5, type:'boss', hpm: hpm*(1+n*0.04), spd, armor}); }
+  // from wave 25, a boss escorts every endless wave
+  else if (endless && n>=25) q.push({t:t+1.2, type:'boss', hpm: hpm*0.8, spd, armor});
   return q;
 }
 function callWave(){
@@ -507,11 +514,11 @@ function callWave(){
 }
 function spawn(s){
   const e = ENEMIES[s.type];
-  enemies.push({type:s.type, hp:e.hp*s.hpm, max:e.hp*s.hpm, d:0, slow:0, slowT:0, hit:0, ph:Math.random()*6, trail:0});
+  enemies.push({type:s.type, hp:e.hp*s.hpm, max:e.hp*s.hpm, d:0, slow:0, slowT:0, hit:0, ph:Math.random()*6, trail:0, spd:s.spd||1, armor:s.armor||0});
   if (s.type==='boss'){ const p = posAt(0); fx.push({type:'ring', x:p.x, y:p.y, r:1.6, t:0, dur:.6, rgb:'255,93,122'}); }
 }
 function damage(en, amount, pierce){
-  const armor = pierce ? 0 : (ENEMIES[en.type].armor || 0);
+  const armor = pierce ? 0 : (ENEMIES[en.type].armor || 0) + (en.armor || 0);
   en.hp -= Math.max(1, amount*power() - armor); en.hit = .1;
 }
 const dist = (t, p) => Math.hypot(t.x+.5-p.x, t.y+.5-p.y);
@@ -533,7 +540,7 @@ function update(dt){
     const e = ENEMIES[en.type];
     if (en.slowT > 0){ en.slowT -= dt; if (en.slowT <= 0) en.slow = 0; }
     en.hit = Math.max(0, en.hit - dt);
-    en.d += e.spd * (1 - en.slow) * dt;
+    en.d += e.spd * (en.spd || 1) * (1 - en.slow) * dt;
     en.trail -= dt;
     if (en.trail <= 0){ en.trail = .06; const p = posAt(Math.max(0, en.d-.25)); parts.push({x:p.x+(Math.random()-.5)*.1, y:p.y+(Math.random()-.5)*.1, vx:0, vy:0, life:.35, max:.35, rgb: en.slow ? '127,227,255' : e.rgb, s:en.type==='boss'?3:2}); }
     if (en.d >= pathLen){ en.done = true; lives -= e.lives || 1; shakeT = .3; hurt = 1; stationHit = 1; sfx('leak');
