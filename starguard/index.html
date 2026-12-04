@@ -225,11 +225,11 @@ const ENDLESS = {name:'ENDLESS', waves:Infinity, hp:1.05, credits:200,
   path:[[-1,1],[7,1],[7,4],[1,4],[1,7],[7,7],[7,10],[1,10],[1,12],[4,12],[4,13]]};
 const TOWERS = {
   blaster:{name:'BLASTER', cost:50,  col:'#6ee7ff', rgb:'110,231,255', note:'Fast shots',
-    lv:[{dmg:10,rate:.45,range:2.3},{up:45,dmg:17,rate:.4,range:2.5},{up:80,dmg:28,rate:.34,range:2.7},{up:160,dmg:48,rate:.27,range:3.0}]},
+    lv:[{dmg:16,rate:.42,range:2.5},{up:45,dmg:28,rate:.37,range:2.7},{up:80,dmg:46,rate:.31,range:2.9},{up:160,dmg:76,rate:.25,range:3.2}]},
   pulse:  {name:'PULSE',   cost:80,  col:'#c084fc', rgb:'192,132,252', note:'Hits all nearby',
-    lv:[{dmg:12,rate:1.1,range:1.6},{up:60,dmg:20,rate:1.0,range:1.7},{up:100,dmg:32,rate:.9,range:1.85},{up:190,dmg:55,rate:.78,range:2.1}]},
+    lv:[{dmg:19,rate:1.0,range:1.75},{up:60,dmg:33,rate:.9,range:1.85},{up:100,dmg:53,rate:.8,range:2.0},{up:190,dmg:90,rate:.7,range:2.25}]},
   frost:  {name:'FROST',   cost:65,  col:'#7fe3ff', rgb:'127,227,255', note:'Slows enemies',
-    lv:[{dmg:3,rate:.7,range:2,slow:.25},{up:50,dmg:5,rate:.6,range:2.2,slow:.3},{up:85,dmg:8,rate:.5,range:2.4,slow:.35},{up:150,dmg:16,rate:.38,range:2.8,slow:.35}]},
+    lv:[{dmg:6,rate:.65,range:2.2,slow:.25},{up:50,dmg:11,rate:.55,range:2.4,slow:.3},{up:85,dmg:18,rate:.45,range:2.6,slow:.35},{up:150,dmg:32,rate:.36,range:3.0,slow:.35}]},
   rail:   {name:'RAILGUN', cost:120, col:'#ffcf5a', rgb:'255,207,90', note:'Pierces a line, weaker after each hit',
     lv:[{dmg:60,rate:2.0,range:4},{up:90,dmg:105,rate:1.8,range:4.4},{up:150,dmg:170,rate:1.6,range:4.8},{up:260,dmg:290,rate:1.3,range:5.4}]},
 };
@@ -620,7 +620,8 @@ function spawn(s){
 }
 function damage(en, amount, pierce, src){
   const armor = pierce ? 0 : (ENEMIES[en.type].armor || 0) + (en.armor || 0);
-  const hit = Math.max(1, amount*power() - armor), dealt = Math.min(Math.max(0, en.hp), hit);
+  // armor can block at most half of a hit
+  const raw = amount*power(), hit = Math.max(1, raw*0.5, raw - armor), dealt = Math.min(Math.max(0, en.hp), hit);
   en.hp -= hit; en.hit = .1;
   if (src){ en.src = src; stat('dmg_'+src, dealt); statMax('biggestHit', Math.round(hit)); }
 }
