@@ -35,7 +35,13 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--flare);outline-offs
 .chip.on{color:var(--ink);border-color:rgba(110,231,255,.5);box-shadow:0 0 12px rgba(110,231,255,.25)}
 .bottom{position:absolute;z-index:6;left:0;right:0;bottom:0;transition:bottom .18s ease;padding:0 12px max(12px,env(safe-area-inset-bottom,0px));display:flex;justify-content:center;pointer-events:none}
 .wavebtn{pointer-events:auto;font:700 15px var(--display);letter-spacing:.14em;border:none;border-radius:999px;padding:14px 26px;background:var(--orbit);color:#00262e;box-shadow:0 0 28px rgba(110,231,255,.45);animation:breathe 2.4s ease-in-out infinite}
-.bottom{gap:10px;align-items:center}
+.bottom{gap:8px;align-items:center}
+.hud .wave{white-space:nowrap}
+.autobtn{pointer-events:auto;font:700 12px var(--display);letter-spacing:.1em;border-radius:999px;padding:13px 14px;background:rgba(21,26,58,.85);color:var(--muted);border:1px solid var(--line);flex:none}
+.autobtn.on{color:var(--orbit);border-color:rgba(110,231,255,.6);box-shadow:0 0 12px rgba(110,231,255,.25)}
+.wavebtn{white-space:nowrap;min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}
+.rebootbtn{flex:none;white-space:nowrap}
+@media (max-width:430px){ .wavebtn{font-size:13px;letter-spacing:.08em;padding:13px 16px} .rebootbtn{font-size:12px;padding:12px 12px;letter-spacing:.06em} .autobtn{padding:12px 11px} }
 .rebootbtn{pointer-events:auto;font:700 13px var(--display);letter-spacing:.12em;border-radius:999px;padding:12px 18px;background:rgba(21,26,58,.85);color:rgba(163,171,216,.6);border:1px solid var(--line)}
 .rebootbtn.lit{background:rgba(255,207,90,.16);color:var(--flare);border-color:rgba(255,207,90,.75);box-shadow:0 0 16px rgba(255,207,90,.3)}
 .wavebtn:disabled{background:rgba(21,26,58,.85);color:var(--muted);box-shadow:none;cursor:default;animation:none;border:1px solid var(--line)}
@@ -127,9 +133,9 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--flare);outline-offs
 
   <div class="hud" id="hud" hidden>
     <div class="stat"><span class="lives" title="Station lives">♥ <b id="hLives">20</b></span><span class="cred" title="Credits">◈ <b id="hCred">0</b></span><span class="star" title="Stars">★ <b id="hStars">0</b></span><span class="elite" id="hEliteWrap" title="Elite towers: used / available">♛ <b id="hElite">0/1</b></span><span class="wave" id="hWave">WAVE 0/10</span></div>
-    <div class="btns"><button class="chip" id="autoBtn" type="button" aria-label="Start waves automatically" title="Start waves automatically">AUTO</button><button class="chip" id="speedBtn" type="button" aria-label="Game speed">1×</button><button class="chip" id="pauseBtn" type="button" aria-label="Pause">❚❚</button></div>
+    <div class="btns"><button class="chip" id="speedBtn" type="button" aria-label="Game speed">1×</button><button class="chip" id="pauseBtn" type="button" aria-label="Pause">❚❚</button></div>
   </div>
-  <div class="bottom" id="bottom" hidden><button class="wavebtn" id="waveBtn" type="button">START WAVE 1</button><button class="rebootbtn" id="rebootBtn" type="button" hidden>⟳ REBOOT</button></div>
+  <div class="bottom" id="bottom" hidden><button class="autobtn" id="autoBtn" type="button" aria-label="Start waves automatically" title="Start waves automatically">AUTO</button><button class="wavebtn" id="waveBtn" type="button">START WAVE 1</button><button class="rebootbtn" id="rebootBtn" type="button" hidden>⟳ REBOOT</button></div>
   <div class="sheet" id="sheet" hidden></div>
   <div class="toast" id="toast" hidden></div>
 
@@ -1128,15 +1134,17 @@ function sell(t){
 function updateHud(){
   $('hElite').textContent = `${eliteCount()}/${eliteCap()}`; $('hEliteWrap').classList.toggle('full', eliteCount() >= eliteCap()); $('hEliteWrap').hidden = !!rules.noUpgrade;
   $('hLives').textContent = lives; $('hCred').textContent = credits; $('hStars').textContent = fmtStars(prog.stars);
-  $('hWave').textContent = mode==='endless' ? `${cycle>1 ? roman(cycle)+' · ' : ''}WAVE ${wave} · BEST ${stageShort(prog.endless.best)}` : `WAVE ${wave}/${level ? level.waves : 0}`;
+  $('hWave').textContent = mode==='endless' ? (cycle>1 ? `${roman(cycle)}-${wave}` : `WAVE ${wave}`) : `WAVE ${wave}/${level ? level.waves : 0}`;
+  $('hWave').title = mode==='endless' ? `Best: ${stage(prog.endless.best||0).toLowerCase()}` : '';
   // always there in endless; lit once you're past wave 30
   $('rebootBtn').hidden = mode!=='endless';
   $('rebootBtn').classList.toggle('lit', wave >= CYCLE_WAVES);
   const wb = $('waveBtn');
   wb.classList.toggle('auto', autoWave);
-  if (waveActive){ wb.disabled = true; wb.textContent = `WAVE ${wave} · ${enemies.length + spawnQ.length} LEFT`; }
-  else if (autoWave){ wb.disabled = true; wb.textContent = towers.length ? `WAVE ${wave+1} · ${Math.max(1, Math.ceil(autoT))}` : 'BUILD A TOWER TO BEGIN'; }
-  else { wb.disabled = false; wb.textContent = `START WAVE ${wave+1}`; }
+  const wl = n => mode==='endless' && cycle>1 ? `${roman(cycle)}-${n}` : `WAVE ${n}`;
+  if (waveActive){ wb.disabled = true; wb.textContent = `${wl(wave)} · ${enemies.length + spawnQ.length} LEFT`; }
+  else if (autoWave){ wb.disabled = true; wb.textContent = towers.length ? `${wl(wave+1)} · ${Math.max(1, Math.ceil(autoT))}` : 'BUILD A TOWER'; }
+  else { wb.disabled = false; wb.textContent = mode==='endless' && cycle>1 ? `START ${wl(wave+1)}` : `START WAVE ${wave+1}`; }
   if (!$('sheet').hidden){ for (const x of $('sheet').querySelectorAll('button[data-need]')) x.disabled = credits < +x.dataset.need; }
 }
 const PANELS = ['menu','missionsPanel','endlessPanel','upgPanel','pausePanel','over','statsPanel'];
