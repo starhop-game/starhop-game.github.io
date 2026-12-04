@@ -127,7 +127,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--flare);outline-offs
 
   <div class="panel" id="endlessPanel" hidden>
     <h2 class="title2">ENDLESS</h2>
-    <p class="tag">The waves never stop and keep getting harder. Your run is saved after every wave and every build, so you can leave and come back.</p>
+    <p class="tag">The waves never stop and keep getting harder. Lose a wave and you simply try it again. Your run is saved after every wave and every build, so you can leave and come back.</p>
     <div class="endcard" id="endCard"></div>
     <div class="row" id="endRow"></div>
     <button class="ghost" id="endlessBack" type="button">BACK</button>
@@ -436,7 +436,7 @@ function drawScenery(){
 // ---------- game state ----------
 let state = 'menu', mode = 'missions', level = null, lvIdx = 0, pathCells = new Set(), segs = [], pathLen = 0;
 let towers = [], enemies = [], shots = [], fx = [], parts = [], pops = [], spawnQ = [], wave = 0, waveActive = false, waveClock = 0;
-let kills = 0, lives = 0, credits = 0, speed = 1, runStars = 0, sel = null, time = 0, toastT = 0, shakeT = 0, hurt = 0, stationHit = 0, maxLives = 20;
+let kills = 0, waveStars = 0, lives = 0, credits = 0, speed = 1, runStars = 0, sel = null, time = 0, toastT = 0, shakeT = 0, hurt = 0, stationHit = 0, maxLives = 20;
 
 function buildPath(pts){
   pathCells = new Set(); segs = []; pathLen = 0;
@@ -465,15 +465,16 @@ function enterPlay(){
   updateHud(); sfx('wave'); startMusic();
 }
 function startMission(i){ mode = 'missions'; lvIdx = i; setupBoard(LEVELS[i]); enterPlay(); }
-function startEndless(cont){
+function startEndless(cont, retry){
   mode = 'endless'; setupBoard(ENDLESS);
   const run = cont && prog.endless.run;
   if (run){
     wave = run.wave; lives = run.lives; credits = run.credits;
+    if (retry) lives = Math.max(lives, Math.ceil(maxLives/2));   // a retry never starts hopeless
     for (const t of run.towers) if (!pathCells.has(t.x+','+t.y) && !towerAt(t.x,t.y)) towers.push({type:t.type, lvl:t.lvl, x:t.x, y:t.y, cd:0, ang:-Math.PI/2, aim:-Math.PI/2, flash:0});
   }
   enterPlay();
-  if (run) toast(`WELCOME BACK · WAVE ${wave+1} NEXT`); else saveEndless();
+  if (retry){ toast(`RETRY · WAVE ${wave+1}`); saveEndless(); } else if (run) toast(`WELCOME BACK · WAVE ${wave+1} NEXT`); else saveEndless();
 }
 // the endless run is saved between waves and after every build, upgrade or sale
 function saveEndless(){
@@ -500,7 +501,7 @@ function makeWave(n){
 }
 function callWave(){
   if (state!=='play' || waveActive || wave >= level.waves) return;
-  wave++; waveActive = true; spawnQ = makeWave(wave); waveClock = 0;
+  wave++; waveActive = true; spawnQ = makeWave(wave); waveClock = 0; waveStars = 0;
   updateHud();
   if (wave%5===0){ sfx('bosswave'); toast(`WAVE ${wave} · BOSS INCOMING`, true); } else { sfx('wave'); toast(`WAVE ${wave}`); }
 }
@@ -588,13 +589,13 @@ function update(dt){
     // endless only: kills earn stars too (bosses 5, tanks 1, and 1 for every 5 drones or runners)
     if (mode==='endless'){
       const gain = en.type==='boss' ? 5 : en.type==='tank' ? 1 : (++kills % 5 === 0 ? 1 : 0);
-      if (gain){ prog.stars += gain; runStars += gain; pops.push({x:p.x, y:p.y-.55, t:0, text:`+${gain} ★`, col:'255,226,138'}); starBump(); }
+      if (gain){ prog.stars += gain; runStars += gain; waveStars += gain; pops.push({x:p.x, y:p.y-.55, t:0, text:`+${gain} ★`, col:'255,226,138'}); starBump(); }
     }
     if (en.type==='boss'){ burst(p.x, p.y, e.rgb, 60, 4); burst(p.x, p.y, '255,207,90', 30, 3); fx.push({type:'ring', x:p.x, y:p.y, r:2.4, t:0, dur:.7, rgb:'255,207,90'}); shakeT = .4; sfx('boom'); toast('BOSS DOWN'); }
     else { burst(p.x, p.y, e.rgb, en.type==='tank' ? 22 : 12, 2.2); fx.push({type:'ring', x:p.x, y:p.y, r:.7, t:0, dur:.3, rgb:e.rgb}); sfx(en.type==='tank' ? 'tank' : 'pop'); }
   }
   enemies = enemies.filter(en => !en.dead && !en.done);
-  if (lives <= 0){ lives = 0; updateHud(); return endGame(false); }
+  if (lives <= 0){ lives = 0; updateHud(); return mode==='endless' ? endlessBreach() : endGame(false); }
   if (waveActive && !spawnQ.length && !enemies.length){
     waveActive = false; runStars++; prog.stars++; starBump();
     credits += 20 + Math.min(wave, 30)*3;
@@ -617,6 +618,20 @@ function burst(x, y, rgb, n, sp){
 function starBump(){ const e = $('hStars').parentElement; e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); }
 function toast(t, boss){ const e = $('toast'); e.textContent = t; e.classList.toggle('boss', !!boss); e.hidden = false; toastT = 2; }
 
+// endless never ends: a lost wave rolls back to the save from just before it, so you can try it again
+function endlessBreach(){
+  state = 'over'; $('hud').hidden = true; $('bottom').hidden = true; $('sheet').hidden = true; sel = null;
+  prog.stars = Math.max(0, prog.stars - waveStars); runStars = Math.max(0, runStars - waveStars);   // stars from the failed attempt don't count
+  const run = prog.endless.run; persist();
+  $('oTitle').textContent = 'STATION BREACHED'; $('oTitle').className = 'title2 lose'; $('oRate').textContent = '';
+  $('oText').textContent = run ? `Wave ${wave} broke through. Your run is safe: try wave ${wave} again with the towers and credits you had before it, and at least half your lives.` : `Wave ${wave} broke through.`;
+  $('oStars').textContent = `★ ${prog.stars.toLocaleString('en-US')}`;
+  const row = $('oRow'); row.textContent = '';
+  const b = (cls, t, fn) => { const e = document.createElement('button'); e.type='button'; e.className=cls; e.textContent=t; e.addEventListener('click', ()=>{ sfx('click'); fn(); }); row.append(e); };
+  if (run) b('act', `RETRY WAVE ${run.wave+1}`, ()=>startEndless(true, true));
+  b('ghost', 'MENU', ()=>{ showMenu(); openEndless(); });
+  $('over').hidden = false; sfx('lose');
+}
 function rating(){ return lives >= maxLives*0.9 ? 3 : lives >= maxLives*0.5 ? 2 : 1; }
 function endGame(won){
   state = 'over'; $('hud').hidden = true; $('bottom').hidden = true; $('sheet').hidden = true; sel = null;
