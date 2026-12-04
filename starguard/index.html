@@ -37,6 +37,9 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--flare);outline-offs
 @media (prefers-reduced-motion: reduce){ .wavebtn{animation:none} }
 .sheet{position:absolute;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom,0px));z-index:5;background:rgba(21,26,58,.96);border:1px solid var(--line);border-radius:18px;padding:14px;box-shadow:0 -10px 40px rgba(0,0,0,.5);backdrop-filter:blur(6px)}
 .sheet h3{margin:0 0 2px;font:700 15px var(--display);letter-spacing:.1em}
+.sheet .shead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.mini{font:700 10px var(--display);letter-spacing:.08em;border:1px solid rgba(255,207,90,.45);color:var(--flare);background:rgba(255,207,90,.08);border-radius:999px;padding:4px 10px}
+.mini:hover{background:rgba(255,207,90,.16)}
 .sheet .sub{margin:0 0 10px;color:var(--muted);font-size:13px}
 .opts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .opt{display:flex;flex-direction:column;align-items:center;gap:4px;border:1px solid var(--line);background:rgba(11,13,31,.5);color:var(--ink);border-radius:12px;padding:8px 4px}
@@ -867,7 +870,9 @@ function openSheet(){
     sh.append(opts);
   } else {
     const T = TOWERS[t.type], L = T.lv[t.lvl], N = T.lv[t.lvl+1];
-    sh.append(el('h3', null, t.lvl >= 3 ? `${T.name} · ♛ ELITE` : `${T.name} · LEVEL ${t.lvl+1}`), el('p', 'sub', T.note));
+    const head = el('h3', 'shead', t.lvl >= 3 ? `${T.name} · ♛ ELITE` : `${T.name} · LEVEL ${t.lvl+1}`);
+    if (t.lvl >= 3){ const rm = btn('mini', `REMOVE +◈ ${eliteRefund(t)}`, ()=>removeElite(t)); rm.title = 'Take this tower back to level 3 and free its elite slot'; head.append(rm); }
+    sh.append(head, el('p', 'sub', T.note));
     const st = el('div', 'stats');
     const cell = (k, v, nv) => { const d = el('div', null, k); const b = el('b', null, v + (nv!=null && nv!==v ? ` → ${nv}` : '')); d.append(b); st.append(d); };
     cell('DAMAGE', Math.round(L.dmg*power()), N ? Math.round(N.dmg*power()) : null);
@@ -880,7 +885,6 @@ function openSheet(){
     if (N && full) row.append(btn('ghost', `ELITE LIMIT ${eliteCount()}/${eliteCap()}`, ()=>{ sfx('deny'); toast('BUY MORE ELITE SLOTS WITH ★ IN UPGRADES'); }));
     else if (N){ const u = btn('act gold', toElite ? `ELITE ◈ ${N.up}` : `UPGRADE ◈ ${N.up}`, ()=>upgradeTower(t)); u.disabled = credits < N.up; u.dataset.need = N.up; row.append(u); }
     else row.append(btn('ghost', 'MAX LEVEL', ()=>{}));
-    if (t.lvl >= 3) row.append(btn('ghost', `REMOVE ELITE +◈ ${eliteRefund(t)}`, ()=>removeElite(t)));
     row.append(btn('ghost danger', `SELL +◈ ${refund(t)}`, ()=>sell(t)), btn('ghost', 'CLOSE', closeSheet));
     sh.append(row);
   }
