@@ -1075,7 +1075,7 @@ function renderAuth(){
   if (acctState==='in' && authView==='account'){
     c.append(el('span','eyebrow','Account'), el('h2',null,'Your pilot'));
     const kv = el('div','kv'); kv.append(el('span',null,'CALLSIGN'), el('span',null,callsign), el('span',null, isNameAcct(userEmail)?'USERNAME':'EMAIL'), el('span',null,loginName(userEmail)||'—'),
-      el('span',null,'BEST'), el('span',null,String(best)), el('span',null,'STARS'), el('span',null,'★'+bank));
+      el('span',null,'BEST IN STARHOP'), el('span',null,String(best)), el('span',null,'STARS'), el('span',null,'★'+bank));
     const priv = el('p','fine'); const pl = el('a',null,'Privacy policy'); pl.href='../privacy.html'; pl.target='_blank'; pl.rel='noopener'; priv.append(pl);
     const row = el('div','row'); row.append(btn('ghost','MY PROFILE',()=>openProfile(uid, callsign, 'menu')), btn('ghost','LOG OUT',logout), btn('ghost danger','DELETE MY ACCOUNT',()=>{ authView='delete'; delVerified=false; renderAuth(); }));
     c.append(kv, row, priv, back);
