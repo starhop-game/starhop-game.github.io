@@ -660,11 +660,12 @@ function toast(t, boss){ const e = $('toast'); e.textContent = t; e.classList.to
 // endless never ends: a lost wave rolls back to the save from just before it, so you can try it again
 function endlessBreach(){
   state = 'over'; $('hud').hidden = true; $('bottom').hidden = true; $('sheet').hidden = true; sel = null;
-  prog.stars = Math.max(0, prog.stars - waveStars); runStars = Math.max(0, runStars - waveStars);   // stars from the failed attempt don't count
-  prog.stats.starsEarned = Math.max(0, (prog.stats.starsEarned||0) - waveStars);
-  const run = prog.endless.run; persist();
+  // keep everything earned in the failed attempt (credits, stars, towers built during it); only the wave itself is replayed
+  const run = prog.endless.run = {wave: wave-1, lives: Math.max(1, Math.ceil(maxLives/2)), credits,
+    towers: towers.map(t => ({type:t.type, lvl:t.lvl, x:t.x, y:t.y}))};
+  persist();
   $('oTitle').textContent = 'STATION BREACHED'; $('oTitle').className = 'title2 lose'; $('oRate').textContent = '';
-  $('oText').textContent = run ? `Wave ${wave} broke through. Your run is safe: try wave ${wave} again with the towers and credits you had before it, and at least half your lives.` : `Wave ${wave} broke through.`;
+  $('oText').textContent = run ? `Wave ${wave} broke through. Your run is safe: try wave ${wave} again. You keep all your towers, credits and stars, with half your lives restored.` : `Wave ${wave} broke through.`;
   $('oStars').textContent = `★ ${prog.stars.toLocaleString('en-US')}`;
   const row = $('oRow'); row.textContent = '';
   const b = (cls, t, fn) => { const e = document.createElement('button'); e.type='button'; e.className=cls; e.textContent=t; e.addEventListener('click', ()=>{ sfx('click'); fn(); }); row.append(e); };
