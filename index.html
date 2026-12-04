@@ -269,9 +269,19 @@ function drawGuard(){
   const drones = [];
   for (let k=0;k<4;k++){ const d = ((t*28 + k*total/4) % total), [x,y,dx,dy] = at(d), s = Math.min(1, .2 + d/14);
     drones.push([x,y]);
-    gc.save(); gc.translate(x, y); gc.rotate(Math.atan2(dy, dx)); gc.scale(s, s);
-    const dg = gc.createRadialGradient(-2,-2,.5,0,0,8); dg.addColorStop(0,'#ffd0b8'); dg.addColorStop(1,'#ff8a65'); gc.fillStyle = dg;
-    gc.beginPath(); gc.moveTo(7,0); gc.lineTo(-5.6,-6); gc.lineTo(-2.4,0); gc.lineTo(-5.6,6); gc.closePath(); gc.fill(); gc.restore(); }
+    gc.save(); gc.translate(x, y); gc.scale(s, s);
+    if (k===2){ // a comet with its tail
+      gc.rotate(Math.atan2(dy, dx));
+      const tl = gc.createLinearGradient(0,0,-22,0); tl.addColorStop(0,'rgba(170,235,255,.75)'); tl.addColorStop(1,'rgba(170,235,255,0)');
+      gc.fillStyle = tl; gc.beginPath(); gc.moveTo(0,-4); gc.quadraticCurveTo(-11,-3,-22,0); gc.quadraticCurveTo(-11,3,0,4); gc.closePath(); gc.fill();
+      const cg = gc.createRadialGradient(1,-1,.3,0,0,5); cg.addColorStop(0,'#ffffff'); cg.addColorStop(1,'#7fd6ff'); gc.fillStyle = cg; gc.beginPath(); gc.arc(0,0,4.5,0,Math.PI*2); gc.fill();
+    } else { // a tumbling rocky asteroid
+      gc.rotate(t*(1+k*.4) + k);
+      const ag = gc.createRadialGradient(-2,-2,.5,0,0,8); ag.addColorStop(0,'#c9b49c'); ag.addColorStop(1,'#8a7564'); gc.fillStyle = ag;
+      gc.beginPath(); [.95,.8,1,.85,.98,.78,.92,.86].forEach((m,i)=>{ const q = i/8*Math.PI*2; gc.lineTo(Math.cos(q)*7.5*m, Math.sin(q)*7.5*m); }); gc.closePath(); gc.fill();
+      gc.fillStyle = 'rgba(40,30,25,.35)'; gc.beginPath(); gc.arc(2,-1.5,1.8,0,Math.PI*2); gc.arc(-2.5,2,1.3,0,Math.PI*2); gc.fill();
+    }
+    gc.restore(); }
   // towers: a teal blaster planet firing, a purple pulse planet
   const bx = w*.36, by = h*.6, target = drones.reduce((b,p)=>Math.hypot(p[0]-bx,p[1]-by) < Math.hypot(b[0]-bx,b[1]-by) ? p : b, drones[0]);
   const ang = Math.atan2(target[1]-by, target[0]-bx);
