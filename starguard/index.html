@@ -150,7 +150,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--flare);outline-offs
 
   <div class="panel" id="endlessPanel" hidden>
     <h2 class="title2">ENDLESS</h2>
-    <p class="tag">The waves never stop and keep getting harder. Lose a wave and you simply try it again. From wave 30 you can reboot into a tougher cycle where stars are worth more, or keep going. Your run is saved after every wave and every build, so you can leave and come back.</p>
+    <p class="tag">The waves never stop and keep getting harder. Lose a wave and you simply try it again. From wave 30 you can reboot into a tougher cycle where credits are worth more, or keep going. Your run is saved after every wave and every build, so you can leave and come back.</p>
     <div class="endcard" id="endCard"></div>
     <div class="row" id="endRow"></div>
     <button class="ghost" id="endlessBack" type="button">BACK</button>
@@ -270,7 +270,7 @@ const refundRate = () => .7 + .05*UL('salvage');
 // endless reboots: after wave 40 the station reboots into the next cycle (towers cleared, enemies tougher, stars worth more)
 const CYCLE_WAVES = 30;          // from this wave on, rebooting into the next cycle is offered (it's optional)
 const roman = n => { const m = [[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']]; let o = ''; for (const [v,r] of m) while (n >= v){ o += r; n -= v; } return o; };
-const starMul = c => 1 + 0.5*(c-1);          // cycle II = 1.5x stars, III = 2x, ...
+const credMul = c => 1 + 0.2*(c-1);          // cycle II = 1.2x credits, III = 1.4x, ...
 const cycleHp = c => Math.pow(3, c-1);       // cycle II enemies start 3x tougher
 // "best" is stored as total waves across cycles: 45 means cycle II, wave 5
 // a stage is cycle*1000 + wave (1005 = cycle I wave 5, 2012 = cycle II wave 12)
@@ -718,12 +718,12 @@ function update(dt){
   shots = shots.filter(s => !s.dead);
   // deaths and rewards
   for (const en of enemies) if (en.hp <= 0 && !en.dead){
-    en.dead = true; const e = ENEMIES[en.type], rew = Math.round(e.rew * (mode==='missions' && rules.rewMul || 1)); credits += rew; stat('credEarned', rew); stat('kill_'+en.type); if (en.src) stat('kb_'+en.src); waveKills++;
+    en.dead = true; const e = ENEMIES[en.type], rew = Math.round(e.rew * (mode==='missions' ? (rules.rewMul || 1) : credMul(cycle))); credits += rew; stat('credEarned', rew); stat('kill_'+en.type); if (en.src) stat('kb_'+en.src); waveKills++;
     const p = posAt(en.d);
     pops.push({x:p.x, y:p.y-.2, t:0, text:'+'+rew, col:'255,207,90'});
     // endless only: every kill earns stars, more for tougher enemies
     if (mode==='endless'){
-      const gain = r2((KILL_STARS[en.type] || 0) * starMul(cycle));
+      const gain = KILL_STARS[en.type] || 0;
       prog.stars = r2(prog.stars + gain); runStars = r2(runStars + gain); waveStars = r2(waveStars + gain); stat('starsEarned', gain);
       pops.push({x:p.x, y:p.y-.55, t:0, text:`+${fmtStars(gain)} ★`, col:'255,226,138'}); starBump();
     }
@@ -734,11 +734,11 @@ function update(dt){
   if (lives <= 0){ lives = 0; updateHud(); return mode==='endless' ? endlessBreach() : endGame(false); }
   if (waveActive && !spawnQ.length && !enemies.length){
     waveActive = false; runStars++; prog.stars++; stat('starsEarned'); stat('waves'); statMax('mostKillsWave', waveKills); starBump();
-    credits += 20 + Math.min(wave, 30)*3; stat('credEarned', 20 + Math.min(wave, 30)*3);
+    const waveCred = Math.round((20 + Math.min(wave, 30)*3) * (mode==='endless' ? credMul(cycle) : 1));
+    credits += waveCred; stat('credEarned', waveCred);
     if (mode==='endless'){
-      const mul = starMul(cycle), extra = r2(mul - 1);     // the +1 above, scaled up in later cycles
-      if (extra){ prog.stars = r2(prog.stars + extra); runStars = r2(runStars + extra); stat('starsEarned', extra); }
-      let bonus = 0; if (wave % 10 === 0){ bonus = r2(5*mul); prog.stars = r2(prog.stars + bonus); runStars = r2(runStars + bonus); stat('starsEarned', bonus); }
+      const mul = 1;
+      let bonus = 0; if (wave % 10 === 0){ bonus = 5; prog.stars = r2(prog.stars + bonus); runStars = r2(runStars + bonus); stat('starsEarned', bonus); }
       if (st(cycle, wave) > prog.endless.best) prog.endless.best = st(cycle, wave);
       if (wave === CYCLE_WAVES){ saveEndless(); sfx('clear'); toast(`WAVE ${wave} · REBOOT AVAILABLE`); updateHud(); return; }
       saveEndless();
@@ -768,7 +768,7 @@ function askReboot(){
   state = 'paused'; closeSheet();
   const next = cycle + 1, bonus = rebootBonus();
   $('oTitle').textContent = `REBOOT INTO CYCLE ${roman(next)}?`; $('oTitle').className = 'title2 win'; $('oRate').textContent = '';
-  $('oText').textContent = `You get the bonus now, then the board is cleared and you start Cycle ${roman(next)} fresh with extra credits. Enemies there are ${cycleHp(next)}× tougher and armored, and every star is worth ${starMul(next)}×. Or keep playing this cycle as long as you like.`;
+  $('oText').textContent = `You get the bonus now, then the board is cleared and you start Cycle ${roman(next)} fresh with extra credits. Enemies there are ${cycleHp(next)}× tougher and armored, and every credit you earn there is worth ${credMul(next)}×. Or keep playing this cycle as long as you like.`;
   $('oStars').textContent = `+★ ${fmtStars(bonus)} reboot bonus`;
   const row = $('oRow'); row.textContent = '';
   const b = (cls, t, fn) => { const e = document.createElement('button'); e.type='button'; e.className=cls; e.textContent=t; e.addEventListener('click', ()=>{ sfx('click'); fn(); }); row.append(e); };
@@ -1158,7 +1158,7 @@ function refreshMenu(){
   const card = $('endCard'); card.textContent = '';
   const kv = (k, v) => { const d = el('div', 'kv'); d.append(el('span', null, k), el('b', null, v)); card.append(d); };
   kv('BEST', prog.endless.best ? stage(prog.endless.best) : '—');
-  if (run){ kv('SAVED RUN', run.wave ? `${run.cycle>1 ? 'CYCLE '+roman(run.cycle)+' · ' : ''}WAVE ${run.wave} CLEARED` : `CYCLE ${roman(run.cycle)} READY`); if (run.cycle>1) kv('STAR BONUS', `${starMul(run.cycle)}×`); kv('LIVES · CREDITS', `♥ ${run.lives} · ◈ ${run.credits}`); kv('TOWERS', String(run.towers.length)); }
+  if (run){ kv('SAVED RUN', run.wave ? `${run.cycle>1 ? 'CYCLE '+roman(run.cycle)+' · ' : ''}WAVE ${run.wave} CLEARED` : `CYCLE ${roman(run.cycle)} READY`); if (run.cycle>1) kv('CREDIT BONUS', `${credMul(run.cycle)}×`); kv('LIVES · CREDITS', `♥ ${run.lives} · ◈ ${run.credits}`); kv('TOWERS', String(run.towers.length)); }
   else kv('SAVED RUN', 'none');
   const row = $('endRow'); row.textContent = '';
   if (run){
