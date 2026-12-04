@@ -781,7 +781,9 @@ function drawTower(c, type, lvl, x, y, s, ang, flash){
   else { c.fillRect(-s*.06,-s*.045,s*.5,s*.09); c.fillRect(-s*.14,-s*.13,s*.2,s*.26); c.fillStyle = '#fff'; c.globalAlpha = .4+(flash||0)*.6; c.fillRect(s*.3,-s*.02,s*.16,s*.04); c.globalAlpha = 1; }
   c.restore();
   if (lvl>=3){ c.save(); c.translate(x, y); c.rotate(time*.9); c.strokeStyle = 'rgba(255,207,90,.9)'; c.lineWidth = 2; c.shadowColor = '#ffcf5a'; c.shadowBlur = 12;
-    for (let k=0;k<3;k++){ c.beginPath(); c.arc(0,0,s*.47,k*2.094,k*2.094+1.4); c.stroke(); } c.restore(); }
+    for (let k=0;k<3;k++){ c.beginPath(); c.arc(0,0,s*.47,k*2.094,k*2.094+1.4); c.stroke(); } c.restore();
+    const cw = s*.16, cy = y - s*.5; c.save(); c.fillStyle = '#ffcf5a'; c.shadowColor = '#ffcf5a'; c.shadowBlur = 8; c.beginPath();
+    c.moveTo(x-cw, cy+cw*.5); c.lineTo(x-cw, cy-cw*.35); c.lineTo(x-cw*.5, cy+cw*.05); c.lineTo(x, cy-cw*.6); c.lineTo(x+cw*.5, cy+cw*.05); c.lineTo(x+cw, cy-cw*.35); c.lineTo(x+cw, cy+cw*.5); c.closePath(); c.fill(); c.restore(); }
   if (lvl>0){ c.fillStyle = '#ffcf5a'; c.shadowColor = '#ffcf5a'; c.shadowBlur = 6; for (let k=0;k<lvl;k++){ c.beginPath(); c.arc(x - (lvl-1)*4 + k*8, y + s*.4 + 3, 2.4, 0, Math.PI*2); c.fill(); } c.shadowBlur = 0; }
 }
 function drawEnemy(en){
@@ -833,7 +835,7 @@ function openSheet(){
     sh.append(opts);
   } else {
     const T = TOWERS[t.type], L = T.lv[t.lvl], N = T.lv[t.lvl+1];
-    sh.append(el('h3', null, `${T.name} · LEVEL ${t.lvl+1}`), el('p', 'sub', T.note));
+    sh.append(el('h3', null, t.lvl >= 3 ? `${T.name} · ♛ ELITE` : `${T.name} · LEVEL ${t.lvl+1}`), el('p', 'sub', T.note));
     const st = el('div', 'stats');
     const cell = (k, v, nv) => { const d = el('div', null, k); const b = el('b', null, v + (nv!=null && nv!==v ? ` → ${nv}` : '')); d.append(b); st.append(d); };
     cell('DAMAGE', Math.round(L.dmg*power()), N ? Math.round(N.dmg*power()) : null);
@@ -841,7 +843,6 @@ function openSheet(){
     if (L.slow) cell('SLOW', Math.round(L.slow*100)+'%', N ? Math.round(N.slow*100)+'%' : null);
     else cell('SHOTS/S', (1/L.rate).toFixed(1), N ? (1/N.rate).toFixed(1) : null);
     sh.append(st);
-    if (t.lvl >= 2) sh.append(el('p', 'sub', `Level 4 towers: ${eliteCount()} of ${eliteCap()} used. Get more with ELITE SLOTS in Upgrades.`));
     const row = el('div', 'row');
     const toElite = t.lvl+1 === 3, full = toElite && eliteCount() >= eliteCap();
     if (N && full) row.append(btn('ghost', `ELITE LIMIT ${eliteCount()}/${eliteCap()}`, ()=>{ sfx('deny'); toast('BUY MORE ELITE SLOTS WITH ★ IN UPGRADES'); }));
