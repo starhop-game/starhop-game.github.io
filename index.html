@@ -37,6 +37,10 @@ header{display:flex;justify-content:space-between;align-items:center;gap:12px;fl
 .hero p{color:var(--muted);margin:12px auto 0;max-width:34ch}
 .label{font:700 12px var(--display);letter-spacing:.22em;color:var(--orbit);margin:0 0 14px}
 .worlds{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}
+.world{display:flex;flex-direction:column;gap:8px}
+.world .card{flex:1}
+.wstars{min-height:26px;display:flex;align-items:baseline;gap:8px;padding-left:4px;font:700 18px var(--display);color:var(--flare);font-variant-numeric:tabular-nums}
+.wstars small{font:600 10px var(--display);letter-spacing:.18em;color:var(--muted)}
 .card{position:relative;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:18px;background:rgba(21,26,58,.72);overflow:hidden;
   text-decoration:none;color:inherit;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
 a.card:hover,a.card:focus-visible{transform:translateY(-3px);border-color:rgba(110,231,255,.55);box-shadow:0 10px 40px rgba(110,231,255,.12);outline:none}
@@ -67,7 +71,7 @@ footer a{color:var(--muted)}
 <div class="wrap">
   <header>
     <p class="brand" id="brand">LOBBY<small>CHOOSE YOUR WORLD</small></p>
-    <button class="me" id="me" type="button" title="Your account" aria-haspopup="dialog"><span class="dot" id="meDot">?</span><span id="meName">Guest</span><span class="st" id="meStars">★ 0</span></button>
+    <button class="me" id="me" type="button" title="Your account" aria-haspopup="dialog"><span class="dot" id="meDot">?</span><span id="meName">Guest</span></button>
   </header>
 
   <section class="hero">
@@ -77,6 +81,7 @@ footer a{color:var(--muted)}
 
   <p class="label">WORLDS</p>
   <div class="worlds">
+    <div class="world"><div class="wstars" title="Starhop stars"><span id="hopStars">★ 0</span><small>STARHOP STARS</small></div>
     <a class="card" href="starhop/" aria-label="Play Starhop">
       <div class="art"><span class="tag">OPEN</span><canvas id="hopArt"></canvas></div>
       <div class="body">
@@ -84,19 +89,26 @@ footer a{color:var(--muted)}
         <p>Orbit a planet, launch at the right moment and hop between worlds before they collapse. Missions, 1v1 duels and ranked play.</p>
         <span class="go">PLAY</span>
       </div>
-    </a>
+    </a></div>
+    <div class="world"><div class="wstars" title="Starguard stars"><span id="sgStars">★ 0</span><small>STARGUARD STARS</small></div>
+    <a class="card" href="starguard/" aria-label="Play Starguard">
+      <div class="art"><span class="tag">NEW</span><canvas id="sgArt"></canvas></div>
+      <div class="body">
+        <h2>STARGUARD</h2>
+        <p>Space tower defense. Build and upgrade towers along the lane and stop every drone wave before it reaches your station.</p>
+        <span class="go">PLAY</span>
+      </div>
+    </a></div>
+    <div class="world"><div class="wstars"></div>
     <div class="card locked" aria-label="Coming soon">
       <div class="art"><span class="tag">COMING SOON</span><span class="q">?</span></div>
       <div class="body"><h2>???</h2><p>A new world is being built.</p></div>
-    </div>
+    </div></div>
+    <div class="world"><div class="wstars"></div>
     <div class="card locked" aria-label="Coming soon">
       <div class="art"><span class="tag">COMING SOON</span><span class="q">?</span></div>
       <div class="body"><h2>???</h2><p>A new world is being built.</p></div>
-    </div>
-    <div class="card locked" aria-label="Coming soon">
-      <div class="art"><span class="tag">COMING SOON</span><span class="q">?</span></div>
-      <div class="body"><h2>???</h2><p>A new world is being built.</p></div>
-    </div>
+    </div></div>
   </div>
 
   <footer><a href="privacy.html">Privacy</a></footer>
@@ -124,7 +136,12 @@ try {
   document.getElementById('meName').textContent = name || 'Log in · Sign up';
   document.getElementById('meDot').textContent = name ? name[0].toUpperCase() : '?';
   document.getElementById('me').title = name ? 'Your account' : 'Log in or sign up';
-  document.getElementById('meStars').textContent = '★ ' + (pilot ? stars : 0).toLocaleString('en-US');
+  // each world has its own stars, shown above its card: the signed-in pilot's, or this device's guest stars
+  let sg = {}; try { sg = JSON.parse(localStorage.getItem('starguardData') || '{}') || {}; } catch(e){}
+  const sgProg = st.signedIn ? (sg.cache && sg.cache.uid===st.signedIn ? sg.cache : {}) : (sg.guest || {});
+  const fmt = n => '★ ' + Math.max(0, Math.floor(+n || 0)).toLocaleString('en-US');
+  document.getElementById('hopStars').textContent = fmt(stars);
+  document.getElementById('sgStars').textContent = fmt(sgProg.stars);
 } catch(e){}
 }
 showMe();
@@ -151,7 +168,8 @@ addEventListener('resize', size); size();
 
 // Starhop preview: a planet with an orbiting ship and a second planet above
 const art = document.getElementById('hopArt'), ac = art.getContext('2d');
-function artSize(){ const r = art.getBoundingClientRect(); art.width = r.width*DPR; art.height = r.height*DPR; }
+const sgArt = document.getElementById('sgArt'), gc = sgArt.getContext('2d');
+function artSize(){ for (const c of [art, sgArt]){ const r = c.getBoundingClientRect(); c.width = r.width*DPR; c.height = r.height*DPR; } }
 addEventListener('resize', artSize); artSize();
 
 function planet(c, x, y, r, a, b){
@@ -183,7 +201,33 @@ function frame(now){
   ac.fillStyle='rgba(110,231,255,.25)'; ac.beginPath(); ac.arc(0,0,9,0,Math.PI*2); ac.fill();
   ac.fillStyle='#e9ecff'; ac.beginPath(); ac.moveTo(7,0); ac.lineTo(-5,-5); ac.lineTo(-2,0); ac.lineTo(-5,5); ac.closePath(); ac.fill();
   ac.restore();
+  drawGuard();
   requestAnimationFrame(frame);
+}
+// Starguard preview: drones walking a lane, a tower firing at them, the station at the end
+function drawGuard(){
+  const w = sgArt.width/DPR, h = sgArt.height/DPR;
+  gc.setTransform(DPR,0,0,DPR,0,0); gc.clearRect(0,0,w,h);
+  const lane = [[-10,h*.3],[w*.55,h*.3],[w*.55,h*.72],[w+10,h*.72]];
+  gc.lineCap='round'; gc.lineJoin='round';
+  gc.strokeStyle='rgba(110,231,255,.12)'; gc.lineWidth=26; gc.beginPath(); lane.forEach(([x,y],i)=>i?gc.lineTo(x,y):gc.moveTo(x,y)); gc.stroke();
+  gc.strokeStyle='rgba(110,231,255,.3)'; gc.lineWidth=1.5; gc.setLineDash([5,8]); gc.lineDashOffset=-t*20; gc.stroke(); gc.setLineDash([]);
+  const L1 = w*.55+10, L2 = h*.42, L3 = w*.45+10, total = L1+L2+L3;
+  const at = d => d<L1 ? [-10+d, h*.3] : d<L1+L2 ? [w*.55, h*.3+(d-L1)] : [w*.55+(d-L1-L2), h*.72];
+  const tx = w*.3, ty = h*.66;
+  let target = null;
+  for (let k=0;k<4;k++){
+    const d = ((t*38 + k*total/4) % total), [x,y] = at(d);
+    gc.fillStyle = '#ff8a65'; gc.save(); gc.translate(x,y); gc.rotate(t*2+k); gc.beginPath();
+    for (let q=0;q<3;q++) gc.lineTo(Math.cos(q/3*Math.PI*2)*7, Math.sin(q/3*Math.PI*2)*7); gc.closePath(); gc.fill(); gc.restore();
+    if (!target && Math.hypot(x-tx,y-ty) < 80) target = [x,y];
+  }
+  if (target && (t*3 % 1) < .35){ gc.strokeStyle='rgba(110,231,255,.9)'; gc.lineWidth=2; gc.beginPath(); gc.moveTo(tx,ty); gc.lineTo(target[0],target[1]); gc.stroke(); }
+  gc.fillStyle='rgba(11,13,31,.9)'; gc.strokeStyle='#6ee7ff'; gc.lineWidth=2; gc.beginPath(); gc.arc(tx,ty,13,0,Math.PI*2); gc.fill(); gc.stroke();
+  gc.fillStyle='#6ee7ff'; gc.beginPath(); gc.arc(tx,ty,5,0,Math.PI*2); gc.fill();
+  const sx = w*.86, sy = h*.72;
+  gc.fillStyle='rgba(94,224,160,.15)'; gc.beginPath(); gc.arc(sx,sy,18,0,Math.PI*2); gc.fill();
+  gc.strokeStyle='#5ee0a0'; gc.lineWidth=2; gc.beginPath(); gc.moveTo(sx,sy-13); gc.lineTo(sx+11,sy-7); gc.lineTo(sx+11,sy+2); gc.quadraticCurveTo(sx+10,sy+10,sx,sy+14); gc.quadraticCurveTo(sx-10,sy+10,sx-11,sy+2); gc.lineTo(sx-11,sy-7); gc.closePath(); gc.stroke();
 }
 requestAnimationFrame(frame);
 })();
