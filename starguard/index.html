@@ -147,7 +147,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--flare);outline-offs
 
   <div class="panel" id="endlessPanel" hidden>
     <h2 class="title2">ENDLESS</h2>
-    <p class="tag">The waves never stop and keep getting harder. Lose a wave and you simply try it again. Your run is saved after every wave and every build, so you can leave and come back.</p>
+    <p class="tag">The waves never stop and keep getting harder. Lose a wave and you simply try it again. Clear wave 40 and the station reboots into a tougher cycle where stars are worth more. Your run is saved after every wave and every build, so you can leave and come back.</p>
     <div class="endcard" id="endCard"></div>
     <div class="row" id="endRow"></div>
     <button class="ghost" id="endlessBack" type="button">BACK</button>
@@ -244,6 +244,15 @@ const UPGRADES = [
   {id:'elite',   name:'ELITE SLOTS',     desc:'+1 tower that can reach level 4.',    costs:[30,50,75,105,140,180,225,275,330,390,455,525]},
 ];
 const BASE_LIVES = 20;
+// endless reboots: after wave 40 the station reboots into the next cycle (towers cleared, enemies tougher, stars worth more)
+const CYCLE_WAVES = 40;
+const roman = n => { const m = [[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']]; let o = ''; for (const [v,r] of m) while (n >= v){ o += r; n -= v; } return o; };
+const starMul = c => 1 + 0.5*(c-1);          // cycle II = 1.5x stars, III = 2x, ...
+const cycleHp = c => Math.pow(3, c-1);       // cycle II enemies start 3x tougher
+// "best" is stored as total waves across cycles: 45 means cycle II, wave 5
+const stage = total => total <= CYCLE_WAVES ? `WAVE ${total}` : `CYCLE ${roman(Math.floor((total-1)/CYCLE_WAVES)+1)} · WAVE ${total - Math.floor((total-1)/CYCLE_WAVES)*CYCLE_WAVES}`;
+const stageShort = total => total <= CYCLE_WAVES ? String(total) : `${roman(Math.floor((total-1)/CYCLE_WAVES)+1)}-${total - Math.floor((total-1)/CYCLE_WAVES)*CYCLE_WAVES}`;
+let cycle = 1;
 const KILL_STARS = {drone:0.25, runner:0.5, tank:1, boss:5};   // endless: stars per kill
 const r2 = n => Math.round(n*100)/100;
 const fmtStars = n => r2(n).toLocaleString('en-US', {maximumFractionDigits:2});
@@ -253,7 +262,7 @@ const KEY = 'starguardData';
 // lifetime stats shown in the Stats window
 const STAT_KEYS = ['dmg_blaster','dmg_pulse','dmg_frost','dmg_rail','kill_drone','kill_runner','kill_tank','kill_boss',
   'kb_blaster','kb_pulse','kb_frost','kb_rail','built_blaster','built_pulse','built_frost','built_rail','upgrades','elites','elitesRemoved','sold',
-  'waves','leaks','livesLost','missionsWon','missionsLost','endlessRuns','retries','credEarned','credSpent','starsEarned','time','shots','biggestHit','mostKillsWave'];
+  'waves','reboots','leaks','livesLost','missionsWon','missionsLost','endlessRuns','retries','credEarned','credSpent','starsEarned','time','shots','biggestHit','mostKillsWave'];
 function blank(){ return {stars:0, rates:{}, upg:{credits:0,hull:0,power:0}, endless:{best:0, run:null}, stats:{}, v:0}; }
 function cleanRun(r){
   if (!r || typeof r!=='object') return null;
@@ -261,7 +270,7 @@ function cleanRun(r){
   if (lives<=0) return null;
   const towers = (Array.isArray(r.towers) ? r.towers : []).slice(0, COLS*ROWS).map(t => ({type:String(t.type), lvl:Math.min(3, Math.max(0, Math.floor(+t.lvl||0))), x:Math.floor(+t.x), y:Math.floor(+t.y)}))
     .filter(t => TOWERS[t.type] && t.x>=0 && t.x<COLS && t.y>=0 && t.y<ROWS);
-  return {wave, lives, credits, towers};
+  return {wave, lives, credits, towers, cycle: Math.max(1, Math.floor(+r.cycle||1))};
 }
 function clean(o){
   const b = blank(); o = o || {};
@@ -533,18 +542,20 @@ function startEndless(cont, retry){
   mode = 'endless'; setupBoard(ENDLESS); rules = {};
   if (retry) stat('retries'); else if (!cont) stat('endlessRuns');
   const run = cont && prog.endless.run;
+  cycle = run ? run.cycle || 1 : 1;
   if (run){
     wave = run.wave; lives = run.lives; credits = run.credits;
     if (retry) lives = Math.max(lives, Math.ceil(maxLives/2));   // a retry never starts hopeless
     for (const t of run.towers) if (!pathCells.has(t.x+','+t.y) && !towerAt(t.x,t.y)) towers.push({type:t.type, lvl:t.lvl, x:t.x, y:t.y, cd:0, ang:-Math.PI/2, aim:-Math.PI/2, flash:0});
   }
   enterPlay();
-  if (retry){ toast(`RETRY · WAVE ${wave+1}`); saveEndless(); } else if (run) toast(`WELCOME BACK · WAVE ${wave+1} NEXT`); else saveEndless();
+  const next = stage((cycle-1)*CYCLE_WAVES + wave + 1);
+  if (retry){ toast(`RETRY · ${next}`); saveEndless(); } else if (run) toast(wave===0 && cycle>1 ? `CYCLE ${roman(cycle)} BEGINS` : `WELCOME BACK · ${next} NEXT`); else saveEndless();
 }
 // the endless run is saved between waves and after every build, upgrade or sale
 function saveEndless(){
   if (mode!=='endless' || waveActive || lives<=0 || state!=='play') return;
-  prog.endless.run = {wave, lives, credits, towers: towers.map(t => ({type:t.type, lvl:t.lvl, x:t.x, y:t.y}))};
+  prog.endless.run = {wave, lives, credits, cycle, towers: towers.map(t => ({type:t.type, lvl:t.lvl, x:t.x, y:t.y}))};
   persist();
 }
 
@@ -553,9 +564,9 @@ function makeWave(n){
   const q = [], endless = mode==='endless';
   const count = Math.min(endless ? 60 : 99, 5 + n*2);
   // endless gets much harder as it goes: health grows faster every wave, and enemies get quicker and tougher
-  const hpm = endless ? level.hp * (1 + 0.2*(n-1)) * Math.pow(1.075, n-1)
+  const hpm = endless ? level.hp * (1 + 0.2*(n-1)) * Math.pow(1.075, n-1) * cycleHp(cycle)
                       : level.hp * (1 + 0.17*(n-1)) * Math.pow(1.035, n-1);
-  const spd = endless ? Math.min(1.6, 1 + 0.015*(n-1)) : (rules.spd || 1), armor = endless ? Math.floor(n/6) : 0;
+  const spd = endless ? Math.min(1.6, 1 + 0.015*(n-1)) : (rules.spd || 1), armor = endless ? Math.floor(n/6) + 3*(cycle-1) : 0;
   const gap = endless ? Math.max(.45, 1 - n*0.012) : 1;     // later endless waves also arrive packed tighter
   let t = 0;
   for (let i=0;i<count;i++){
@@ -682,7 +693,7 @@ function update(dt){
     pops.push({x:p.x, y:p.y-.2, t:0, text:'+'+rew, col:'255,207,90'});
     // endless only: every kill earns stars, more for tougher enemies
     if (mode==='endless'){
-      const gain = KILL_STARS[en.type] || 0;
+      const gain = r2((KILL_STARS[en.type] || 0) * starMul(cycle));
       prog.stars = r2(prog.stars + gain); runStars = r2(runStars + gain); waveStars = r2(waveStars + gain); stat('starsEarned', gain);
       pops.push({x:p.x, y:p.y-.55, t:0, text:`+${fmtStars(gain)} ★`, col:'255,226,138'}); starBump();
     }
@@ -695,10 +706,14 @@ function update(dt){
     waveActive = false; runStars++; prog.stars++; stat('starsEarned'); stat('waves'); statMax('mostKillsWave', waveKills); starBump();
     credits += 20 + Math.min(wave, 30)*3; stat('credEarned', 20 + Math.min(wave, 30)*3);
     if (mode==='endless'){
-      let bonus = 0; if (wave % 10 === 0){ bonus = 5; prog.stars += bonus; runStars += bonus; stat('starsEarned', bonus); }
-      if (wave > prog.endless.best) prog.endless.best = wave;
+      const mul = starMul(cycle), extra = r2(mul - 1);     // the +1 above, scaled up in later cycles
+      if (extra){ prog.stars = r2(prog.stars + extra); runStars = r2(runStars + extra); stat('starsEarned', extra); }
+      let bonus = 0; if (wave % 10 === 0){ bonus = r2(5*mul); prog.stars = r2(prog.stars + bonus); runStars = r2(runStars + bonus); stat('starsEarned', bonus); }
+      const total = (cycle-1)*CYCLE_WAVES + wave;
+      if (total > prog.endless.best) prog.endless.best = total;
+      if (wave >= CYCLE_WAVES) return cycleComplete();
       saveEndless();
-      toast(bonus ? `WAVE ${wave} · +${1+bonus} ★ · SAVED` : `WAVE ${wave} CLEARED · +1 ★ · SAVED`); sfx('clear');
+      toast(`WAVE ${wave} CLEARED · +${fmtStars(mul + bonus)} ★ · SAVED`); sfx('clear');
     } else {
       persist();
       if (wave >= level.waves) return endGame(true);
@@ -714,10 +729,26 @@ function starBump(){ const e = $('hStars').parentElement; e.classList.remove('bu
 function toast(t, boss){ const e = $('toast'); e.textContent = t; e.classList.toggle('boss', !!boss); e.hidden = false; toastT = 2; }
 
 // endless never ends: a lost wave rolls back to the save from just before it, so you can try it again
+// wave 40 cleared: bonus stars, then the station reboots into the next, harder cycle with a clean board
+function cycleComplete(){
+  state = 'over'; $('hud').hidden = true; $('bottom').hidden = true; $('sheet').hidden = true; sel = null;
+  const bonus = 25*cycle, next = cycle + 1;
+  prog.stars = r2(prog.stars + bonus); runStars = r2(runStars + bonus); stat('starsEarned', bonus); stat('reboots');
+  maxLives = BASE_LIVES + 3*prog.upg.hull;
+  prog.endless.run = {wave:0, cycle:next, lives:maxLives, credits: ENDLESS.credits + 30*prog.upg.credits + 150*(next-1), towers:[]};
+  persist();
+  $('oTitle').textContent = `CYCLE ${roman(cycle)} COMPLETE`; $('oTitle').className = 'title2 win'; $('oRate').textContent = '';
+  $('oText').textContent = `All ${CYCLE_WAVES} waves held. Your station reboots into Cycle ${roman(next)}: the board is cleared and you start fresh with extra credits. Enemies are ${cycleHp(next)}× tougher and armored, and every star is worth ${starMul(next)}×.`;
+  $('oStars').textContent = `+★ ${fmtStars(bonus)} cycle bonus`;
+  const row = $('oRow'); row.textContent = '';
+  const b = (cls, t, fn) => { const e = document.createElement('button'); e.type='button'; e.className=cls; e.textContent=t; e.addEventListener('click', ()=>{ sfx('click'); fn(); }); row.append(e); };
+  b('act', `REBOOT → CYCLE ${roman(next)}`, ()=>startEndless(true)); b('ghost', 'MENU', ()=>{ showMenu(); openEndless(); });
+  $('over').hidden = false; sfx('win');
+}
 function endlessBreach(){
   state = 'over'; $('hud').hidden = true; $('bottom').hidden = true; $('sheet').hidden = true; sel = null;
   // keep everything earned in the failed attempt (credits, stars, towers built during it); only the wave itself is replayed
-  const run = prog.endless.run = {wave: wave-1, lives: Math.max(1, Math.ceil(maxLives/2)), credits,
+  const run = prog.endless.run = {wave: wave-1, lives: Math.max(1, Math.ceil(maxLives/2)), credits, cycle,
     towers: towers.map(t => ({type:t.type, lvl:t.lvl, x:t.x, y:t.y}))};
   persist();
   $('oTitle').textContent = 'STATION BREACHED'; $('oTitle').className = 'title2 lose'; $('oRate').textContent = '';
@@ -725,7 +756,7 @@ function endlessBreach(){
   $('oStars').textContent = `★ ${fmtStars(prog.stars)}`;
   const row = $('oRow'); row.textContent = '';
   const b = (cls, t, fn) => { const e = document.createElement('button'); e.type='button'; e.className=cls; e.textContent=t; e.addEventListener('click', ()=>{ sfx('click'); fn(); }); row.append(e); };
-  if (run) b('act', `RETRY WAVE ${run.wave+1}`, ()=>startEndless(true, true));
+  if (run) b('act', `RETRY ${stage((run.cycle-1)*CYCLE_WAVES + run.wave + 1)}`, ()=>startEndless(true, true));
   b('ghost', 'MENU', ()=>{ showMenu(); openEndless(); });
   $('over').hidden = false; sfx('lose');
 }
@@ -1020,7 +1051,7 @@ function sell(t){
 // ---------- UI ----------
 function updateHud(){
   $('hLives').textContent = lives; $('hCred').textContent = credits; $('hStars').textContent = fmtStars(prog.stars);
-  $('hWave').textContent = mode==='endless' ? `WAVE ${wave} · BEST ${prog.endless.best}` : `WAVE ${wave}/${level ? level.waves : 0}`;
+  $('hWave').textContent = mode==='endless' ? `${cycle>1 ? roman(cycle)+' · ' : ''}WAVE ${wave} · BEST ${stageShort(prog.endless.best)}` : `WAVE ${wave}/${level ? level.waves : 0}`;
   const wb = $('waveBtn');
   if (waveActive){ wb.disabled = true; wb.textContent = `WAVE ${wave} · ${enemies.length + spawnQ.length} LEFT`; }
   else { wb.disabled = false; wb.textContent = `START WAVE ${wave+1}`; }
@@ -1041,7 +1072,7 @@ function refreshMenu(){
   const cleared = LEVELS.filter((_,i)=>prog.rates[i+1]).length, rateSum = LEVELS.reduce((a,_,i)=>a+(prog.rates[i+1]||0),0);
   $('mMissions').textContent = `${cleared}/${LEVELS.length} cleared · ${rateSum}/${LEVELS.length*3} ★ ratings`;
   const run = prog.endless.run;
-  $('mEndless').textContent = run ? `Run saved at wave ${run.wave} · best ${prog.endless.best}` : prog.endless.best ? `Best: wave ${prog.endless.best}` : 'Waves that never stop';
+  $('mEndless').textContent = run ? `Saved at ${stage((run.cycle-1)*CYCLE_WAVES + run.wave).toLowerCase()} · best ${stageShort(prog.endless.best)}` : prog.endless.best ? `Best: ${stage(prog.endless.best).toLowerCase()}` : 'Waves that never stop';
   for (const id of ['missionsBtn','endlessBtn']) $(id).disabled = !authReady;
   if (!authReady) $('sync').textContent = 'Connecting to your account…';
   // missions list
@@ -1060,12 +1091,12 @@ function refreshMenu(){
   // endless card
   const card = $('endCard'); card.textContent = '';
   const kv = (k, v) => { const d = el('div', 'kv'); d.append(el('span', null, k), el('b', null, v)); card.append(d); };
-  kv('BEST', prog.endless.best ? `WAVE ${prog.endless.best}` : '—');
-  if (run){ kv('SAVED RUN', `WAVE ${run.wave} CLEARED`); kv('LIVES · CREDITS', `♥ ${run.lives} · ◈ ${run.credits}`); kv('TOWERS', String(run.towers.length)); }
+  kv('BEST', prog.endless.best ? stage(prog.endless.best) : '—');
+  if (run){ kv('SAVED RUN', run.wave ? `${run.cycle>1 ? 'CYCLE '+roman(run.cycle)+' · ' : ''}WAVE ${run.wave} CLEARED` : `CYCLE ${roman(run.cycle)} READY`); if (run.cycle>1) kv('STAR BONUS', `${starMul(run.cycle)}×`); kv('LIVES · CREDITS', `♥ ${run.lives} · ◈ ${run.credits}`); kv('TOWERS', String(run.towers.length)); }
   else kv('SAVED RUN', 'none');
   const row = $('endRow'); row.textContent = '';
   if (run){
-    row.append(btn('act', `CONTINUE · WAVE ${run.wave+1}`, ()=>{ sfx('click'); startEndless(true); }));
+    row.append(btn('act', `CONTINUE · ${stage((run.cycle-1)*CYCLE_WAVES + run.wave + 1)}`, ()=>{ sfx('click'); startEndless(true); }));
     const fresh = btn('ghost', 'NEW RUN', ()=>{
       if (fresh.dataset.sure){ sfx('click'); startEndless(false); return; }
       fresh.dataset.sure = '1'; fresh.textContent = 'TAP AGAIN: REPLACE SAVED RUN?'; fresh.classList.add('danger'); });
@@ -1106,8 +1137,8 @@ function renderStats(){
   ]));
   section('DEFENSE', tiles([
     ['Missions won', fmt(g('missionsWon')), g('missionsLost') ? `${fmt(g('missionsLost'))} lost` : null], ['Mission ratings', `★ ${LEVELS.reduce((a,_,i)=>a+(prog.rates[i+1]||0),0)} / ${LEVELS.length*3}`],
-    ['Endless best', prog.endless.best ? 'Wave '+prog.endless.best : '—'], ['Endless runs started', fmt(g('endlessRuns')), g('retries') ? `${fmt(g('retries'))} wave retries` : null],
-    ['Enemies that got through', fmt(g('leaks'))], ['Station lives lost', fmt(g('livesLost'))],
+    ['Endless best', prog.endless.best ? stageShort(prog.endless.best) : '—', prog.endless.best > CYCLE_WAVES ? stage(prog.endless.best).toLowerCase() : null], ['Endless runs started', fmt(g('endlessRuns')), g('retries') ? `${fmt(g('retries'))} wave retries` : null],
+    ['Enemies that got through', fmt(g('leaks'))], ['Endless reboots', fmt(g('reboots'))], ['Highest cycle', 'Cycle '+roman(Math.max(1, Math.floor(Math.max(0, prog.endless.best-1)/CYCLE_WAVES)+1))], ['Station lives lost', fmt(g('livesLost'))],
     ['Most destroyed enemy', mostKilled ? ENAME[mostKilled] : '—'], ['Credits earned', '◈ '+fmt(g('credEarned')), `◈ ${fmt(g('credSpent'))} spent`],
   ]));
 }
