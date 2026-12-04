@@ -62,6 +62,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:pointer}
   font:500 12px var(--display);padding:4px 8px;cursor:pointer;margin-top:4px}
 .lobbychip{position:absolute;top:max(14px,env(safe-area-inset-top,0px));left:max(14px,env(safe-area-inset-left,0px));font:700 12px var(--display);letter-spacing:.14em;
   color:var(--muted);text-decoration:none;border:1px solid rgba(143,151,201,.3);border-radius:999px;padding:7px 14px;background:rgba(11,13,31,.4)}
+.embed .lobbychip{display:none}
 .lobbychip:hover{color:var(--ink);border-color:rgba(110,231,255,.5)}
 .panel{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;
   padding:24px max(16px, env(safe-area-inset-left,0px));text-align:center;background:rgba(11,13,31,.62);backdrop-filter:blur(2px);overflow-y:auto}
@@ -488,6 +489,10 @@ const $ = id => document.getElementById(id);
 
 // ---------- local store: localStorage (durable) + window.name (sandbox-proof) ----------
 const STORE_KEY = 'starhopData';
+// ?embed=account: the lobby shows just Starhop's account screens in a pop-up
+const EMBED = new URLSearchParams(location.search).get('embed') === 'account';
+function closeEmbed(){ try { parent.postMessage({starhop:'close'}, location.origin); } catch(e){} }
+let embedSeen = null;
 function readStore(){
   try { const ls = localStorage.getItem(STORE_KEY); if (ls) return JSON.parse(ls); } catch(e){}
   try { if (window.name && window.name[0]==='{') { const o = JSON.parse(window.name); if (o && o.starhop) return o.starhop; } } catch(e){}
@@ -758,7 +763,8 @@ async function initAccount(){
     uid = user.uid; userEmail = user.email || '';
     try {
       const snap = await withTimeout(fb.F.getDoc(fb.F.doc(fb.db,'users',uid)), 10000);
-      if (snap.exists() && snap.data().callsign) login(snap.data(), $('auth').hidden);
+      // in the lobby's pop-up, an already-signed-in pilot stays on the account screen
+      if (snap.exists() && snap.data().callsign) login(snap.data(), $('auth').hidden || (EMBED && embedSeen===null));
       else { acctState='noprofile'; authView='callsign'; if (!$('auth').hidden) renderAuth(); }
     } catch(e){ acctState='error'; }
     renderAcct();
@@ -1026,6 +1032,11 @@ function el(tag, cls, text){ const e=document.createElement(tag); if (cls) e.cla
 function btn(cls, text, fn){ const b=el('button',cls,text); b.type='button'; b.addEventListener('click',fn); return b; }
 function openAuth(view){ authView=view; prevPanel='menu'; showPanel('auth'); }
 function renderAcct(){
+  if (EMBED && acctState!==embedSeen && acctState!=='loading'){
+    embedSeen = acctState;
+    if (acctState==='in' && authView!=='delete') authView='account';
+    setTimeout(()=>{ if (!$('auth').hidden) renderAuth(); }, 0);
+  }
   const a=$('acct'); a.textContent='';
   if (acctState==='loading'){ const w=el('div','who'); w.append(el('span','spin'), el('span','dim','Connecting…')); a.append(w); return; }
   if (acctState==='offline'){ a.append(el('span','who dim','Accounts are offline. Progress saves in this browser.')); return; }
@@ -1047,7 +1058,7 @@ function field(label, id, type, auto, extra){
 }
 function renderAuth(){
   const c=$('authCard'); c.textContent='';
-  const back = btn('link','Back to menu',()=>showPanel('menu'));
+  const back = btn('link', EMBED ? 'Close' : 'Back to menu', ()=>showPanel('menu'));
   if (acctState==='loading'){ c.append(el('span','eyebrow','Account'), el('h2',null,'Connecting…'), el('span','spin')); return; }
   if (acctState==='offline' || acctState==='error'){
     c.append(el('span','eyebrow','Account'), el('h2',null,'Accounts can’t be reached'),
@@ -1150,6 +1161,7 @@ function renderAuth(){
   c.append(form, links, back);
 }
 function showPanel(which){
+  if (EMBED && which!=='auth' && which!=='profile'){ closeEmbed(); return; }
   $('menu').hidden = which!=='menu';
   $('auth').hidden = which!=='auth';
   $('ranksPanel').hidden = which!=='ranks';
@@ -2844,6 +2856,7 @@ const ARP = [0,1,2,1,2,0,2,1];
 const mtof = m => 440*Math.pow(2,(m-69)/12);
 function musicIntensity(){ return state==='play' || state==='spectate' ? 1 : state==='paused' ? 0.25 : 0.5; }
 function startMusic(){
+  if (EMBED) return;
   if (!musicOn || !musicReady || mus.on) return;
   try {
     if (!actx) actx = new (window.AudioContext||window.webkitAudioContext)();
@@ -3311,6 +3324,7 @@ addEventListener('keydown', e=>{
 // ---------- boot ----------
 reset(); state='menu'; refreshUI(); renderAcct(); renderRanks();
 initAccount();
+if (EMBED){ document.documentElement.classList.add('embed'); authView='account'; prevPanel='menu'; showPanel('auth'); }
 let last = performance.now();
 function frame(now){
   const dt = Math.min(0.033, (now-last)/1000); last = now;

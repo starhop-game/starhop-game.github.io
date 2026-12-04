@@ -51,6 +51,12 @@ a.card:hover,a.card:focus-visible{transform:translateY(-3px);border-color:rgba(1
 .card.locked .art{display:grid;place-items:center;background:repeating-linear-gradient(135deg,rgba(143,151,201,.05) 0 12px,transparent 12px 24px),radial-gradient(120% 90% at 50% 0%,#1a1f45,#0b0d1f)}
 .card.locked .q{font:700 54px var(--display);color:rgba(143,151,201,.35)}
 .card.locked .tag{background:rgba(143,151,201,.12);color:var(--muted);border-color:var(--line)}
+.modal{position:fixed;inset:0;z-index:10;background:rgba(5,6,16,.72);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px}
+.modal[hidden]{display:none}
+.sheet{position:relative;width:min(460px,100%);height:min(720px,100%);border-radius:20px;overflow:hidden;border:1px solid var(--line);box-shadow:0 20px 80px rgba(0,0,0,.6);background:var(--void)}
+.sheet iframe{width:100%;height:100%;border:0;display:block}
+.x{position:absolute;top:10px;right:10px;z-index:2;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:rgba(11,13,31,.8);color:var(--ink);font:16px var(--body);cursor:pointer}
+.x:hover{border-color:rgba(110,231,255,.5)}
 footer{margin-top:44px;text-align:center;color:var(--muted);font-size:13px}
 footer a{color:var(--muted)}
 @media (prefers-reduced-motion: reduce){ .card{transition:none} }
@@ -61,7 +67,7 @@ footer a{color:var(--muted)}
 <div class="wrap">
   <header>
     <p class="brand" id="brand">LOBBY<small>CHOOSE YOUR WORLD</small></p>
-    <a class="me" id="me" href="starhop/" title="Your pilot"><span class="dot" id="meDot">?</span><span id="meName">Guest</span><span class="st" id="meStars">★ 0</span></a>
+    <a class="me" id="me" href="starhop/" title="Your account" aria-haspopup="dialog"><span class="dot" id="meDot">?</span><span id="meName">Guest</span><span class="st" id="meStars">★ 0</span></a>
   </header>
 
   <section class="hero">
@@ -95,6 +101,9 @@ footer a{color:var(--muted)}
 
   <footer><a href="privacy.html">Privacy</a></footer>
 </div>
+<div class="modal" id="acctModal" role="dialog" aria-modal="true" aria-label="Your account" hidden>
+  <div class="sheet"><button class="x" id="acctClose" type="button" aria-label="Close">✕</button><iframe id="acctFrame" title="Account"></iframe></div>
+</div>
 <script>
 (() => {
 'use strict';
@@ -104,6 +113,7 @@ document.getElementById('title').textContent = NAME;
 document.getElementById('brand').firstChild.textContent = NAME;
 
 // Show who's playing, from what Starhop saved on this device (same site, same storage).
+function showMe(){
 try {
   const raw = localStorage.getItem('starhopData');
   const st = raw ? JSON.parse(raw) : {};
@@ -114,6 +124,20 @@ try {
   document.getElementById('meDot').textContent = name==='Guest' ? '?' : name[0].toUpperCase();
   document.getElementById('meStars').textContent = '★ ' + stars.toLocaleString('en-US');
 } catch(e){}
+}
+showMe();
+addEventListener('storage', e => { if (e.key==='starhopData') showMe(); });
+
+// Account: Starhop's own account screens (log in, sign up, your pilot, log out, delete) in a pop-up
+const modal = document.getElementById('acctModal'), acctFrame = document.getElementById('acctFrame');
+let lastFocus = null;
+function openAcct(){ lastFocus = document.activeElement; acctFrame.src = 'starhop/?embed=account'; modal.hidden = false; document.getElementById('acctClose').focus(); }
+function closeAcct(){ modal.hidden = true; acctFrame.src = 'about:blank'; showMe(); if (lastFocus) lastFocus.focus(); }
+document.getElementById('me').addEventListener('click', e => { e.preventDefault(); openAcct(); });
+document.getElementById('acctClose').addEventListener('click', closeAcct);
+modal.addEventListener('click', e => { if (e.target===modal) closeAcct(); });
+addEventListener('keydown', e => { if (e.key==='Escape' && !modal.hidden) closeAcct(); });
+addEventListener('message', e => { if (e.origin===location.origin && e.data && e.data.starhop==='close') closeAcct(); });
 
 const reduce = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch(e){ return false; } })();
 
