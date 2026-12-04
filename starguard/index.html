@@ -466,7 +466,7 @@ function drawScenery(){
 
 // ---------- game state ----------
 let state = 'menu', mode = 'missions', level = null, lvIdx = 0, pathCells = new Set(), segs = [], pathLen = 0;
-let towers = [], enemies = [], shots = [], fx = [], parts = [], pops = [], spawnQ = [], wave = 0, waveActive = false, waveClock = 0;
+let portalFlash = 0, towers = [], enemies = [], shots = [], fx = [], parts = [], pops = [], spawnQ = [], wave = 0, waveActive = false, waveClock = 0;
 let kills = 0, waveStars = 0, lives = 0, credits = 0, speed = 1, runStars = 0, sel = null, time = 0, toastT = 0, shakeT = 0, hurt = 0, stationHit = 0, maxLives = 20;
 
 function buildPath(pts){
@@ -478,7 +478,12 @@ function buildPath(pts){
     const sx = Math.sign(x1-x0), sy = Math.sign(y1-y0);
     for (let k=0;k<=len;k++){ const cx = x0+sx*k, cy = y0+sy*k; if (cx>=0 && cx<COLS && cy>=0 && cy<ROWS) pathCells.add(cx+','+cy); }
   }
+  // enemies come out of the portal on the first board square and leave at the station on the last one
+  const inside = d => { const p = posAt(d); return p.x>0 && p.x<COLS && p.y>0 && p.y<ROWS; };
+  startD = 0; while (startD < pathLen && !inside(startD)) startD += .5;
+  endD = pathLen; while (endD > startD && !inside(endD)) endD -= .5;
 }
+let startD = 0, endD = 0;
 function posAt(d){
   for (const s of segs){ if (d <= s.at + s.len){ const t = (d - s.at)/s.len; return {x: s.x0+(s.x1-s.x0)*t, y: s.y0+(s.y1-s.y0)*t}; } }
   const s = segs[segs.length-1]; return {x:s.x1, y:s.y1};
@@ -549,8 +554,9 @@ function callWave(){
 }
 function spawn(s){
   const e = ENEMIES[s.type];
-  enemies.push({type:s.type, hp:e.hp*s.hpm, max:e.hp*s.hpm, d:0, slow:0, slowT:0, hit:0, ph:Math.random()*6, trail:0, spd:s.spd||1, armor:s.armor||0});
-  if (s.type==='boss'){ const p = posAt(0); fx.push({type:'ring', x:p.x, y:p.y, r:1.6, t:0, dur:.6, rgb:'255,93,122'}); }
+  enemies.push({type:s.type, hp:e.hp*s.hpm, max:e.hp*s.hpm, d:startD, slow:0, slowT:0, hit:0, ph:Math.random()*6, trail:0, spd:s.spd||1, armor:s.armor||0});
+  const p = posAt(startD); portalFlash = 1;
+  if (s.type==='boss') fx.push({type:'ring', x:p.x, y:p.y, r:1.6, t:0, dur:.6, rgb:'255,93,122'});
 }
 function damage(en, amount, pierce, src){
   const armor = pierce ? 0 : (ENEMIES[en.type].armor || 0) + (en.armor || 0);
@@ -568,7 +574,7 @@ function update(dt){
   for (const q of pops){ q.t += dt; q.y -= .5*dt; }
   pops = pops.filter(q => q.t < 1);
   if (toastT > 0){ toastT -= dt; if (toastT <= 0) $('toast').hidden = true; }
-  hurt = Math.max(0, hurt - dt*1.6); stationHit = Math.max(0, stationHit - dt*2); shakeT = Math.max(0, shakeT - dt);
+  portalFlash = Math.max(0, portalFlash - dt*3); hurt = Math.max(0, hurt - dt*1.6); stationHit = Math.max(0, stationHit - dt*2); shakeT = Math.max(0, shakeT - dt);
   if (state!=='play') return;
   stat('time', dt);
   dt *= speed;
@@ -580,9 +586,9 @@ function update(dt){
     en.hit = Math.max(0, en.hit - dt);
     en.d += e.spd * (en.spd || 1) * (1 - en.slow) * dt;
     en.trail -= dt;
-    if (en.trail <= 0){ en.trail = .06; const p = posAt(Math.max(0, en.d-.25)); parts.push({x:p.x+(Math.random()-.5)*.1, y:p.y+(Math.random()-.5)*.1, vx:0, vy:0, life:.35, max:.35, rgb: en.slow ? '127,227,255' : e.rgb, s:en.type==='boss'?3:2}); }
-    if (en.d >= pathLen){ en.done = true; lives -= e.lives || 1; stat('leaks'); stat('livesLost', e.lives || 1); shakeT = .3; hurt = 1; stationHit = 1; sfx('leak');
-      const p = posAt(pathLen); burst(p.x, p.y, '255,93,122', 24, 3); }
+    if (en.trail <= 0){ en.trail = .06; const p = posAt(Math.max(startD, en.d-.25)); parts.push({x:p.x+(Math.random()-.5)*.1, y:p.y+(Math.random()-.5)*.1, vx:0, vy:0, life:.35, max:.35, rgb: en.slow ? '127,227,255' : e.rgb, s:en.type==='boss'?3:2}); }
+    if (en.d >= endD){ en.done = true; lives -= e.lives || 1; stat('leaks'); stat('livesLost', e.lives || 1); shakeT = .3; hurt = 1; stationHit = 1; sfx('leak');
+      const p = posAt(endD); burst(p.x, p.y, '255,93,122', 24, 3); }
   }
   // towers
   for (const t of towers){
@@ -725,18 +731,20 @@ function draw(){
   // build squares
   for (let y=0;y<ROWS;y++) for (let x=0;x<COLS;x++){
     if (pathCells.has(x+','+y)) continue;
-    ctx.fillStyle = 'rgba(143,151,201,.055)'; roundRect(px(x)+3, py(y)+3, cs-6, cs-6, 6); ctx.fill();
+    const cx = px(x+.5), cy = py(y+.5), tw = .5 + .5*Math.sin(time*1.3 + x*1.7 + y*2.3);
+    ctx.fillStyle = 'rgba(143,151,201,.05)'; ctx.beginPath(); ctx.arc(cx, cy, cs*.36, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = `rgba(233,236,255,${.12 + tw*.18})`; ctx.beginPath(); ctx.arc(cx, cy, 1.3, 0, Math.PI*2); ctx.fill();
   }
   drawLane();
   // portal and station
-  const a = posAt(0), z = posAt(pathLen);
-  drawPortal(px(Math.min(COLS-.5,Math.max(.5,a.x))), py(Math.min(ROWS-.5,Math.max(.5,a.y))));
-  drawStation(px(Math.min(COLS-.5,Math.max(.5,z.x))), py(Math.min(ROWS-.5,Math.max(.5,z.y))));
+  const a = posAt(startD), z = posAt(endD);
+  drawPortal(px(a.x), py(a.y));
+  drawStation(px(z.x), py(z.y));
   // selection and range
   if (sel){
     const t = towerAt(sel.x, sel.y), r = t ? TOWERS[t.type].lv[t.lvl].range : null;
     ctx.strokeStyle = 'rgba(255,207,90,.9)'; ctx.lineWidth = 2; ctx.shadowColor = 'rgba(255,207,90,.8)'; ctx.shadowBlur = 10;
-    roundRect(px(sel.x)+2, py(sel.y)+2, cs-4, cs-4, 7); ctx.stroke(); ctx.shadowBlur = 0;
+    ctx.beginPath(); ctx.arc(px(sel.x+.5), py(sel.y+.5), cs*.46, 0, Math.PI*2); ctx.stroke(); ctx.shadowBlur = 0;
     if (r){ ctx.fillStyle = 'rgba(110,231,255,.07)'; ctx.strokeStyle = 'rgba(110,231,255,.5)'; ctx.setLineDash([6,6]); ctx.lineDashOffset = -time*12;
       ctx.beginPath(); ctx.arc(px(sel.x+.5), py(sel.y+.5), r*cs, 0, Math.PI*2); ctx.fill(); ctx.stroke(); ctx.setLineDash([]); }
   }
@@ -772,7 +780,11 @@ function draw(){
   if (hurt > 0){ const g = ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.3,W/2,H/2,Math.max(W,H)*.75); g.addColorStop(0,'rgba(255,93,122,0)'); g.addColorStop(1,`rgba(255,93,122,${hurt*.35})`); ctx.fillStyle = g; ctx.fillRect(0,0,W,H); }
 }
 function roundRect(x, y, w, h, r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
-function lanePath(){ ctx.beginPath(); for (let i=0;i<segs.length;i++){ const s = segs[i]; if (!i) ctx.moveTo(px(s.x0), py(s.y0)); ctx.lineTo(px(s.x1), py(s.y1)); } }
+function lanePath(){
+  const a = posAt(startD), z = posAt(endD); ctx.beginPath(); ctx.moveTo(px(a.x), py(a.y));
+  for (const s of segs){ const e = s.at + s.len; if (e > startD && e < endD) ctx.lineTo(px(s.x1), py(s.y1)); }
+  ctx.lineTo(px(z.x), py(z.y));
+}
 function drawLane(){
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   lanePath();
@@ -784,7 +796,9 @@ function drawLane(){
 }
 function drawPortal(x, y){
   ctx.save(); ctx.translate(x, y); ctx.globalCompositeOperation = 'lighter';
-  const g = ctx.createRadialGradient(0,0,0,0,0,cs*.6); g.addColorStop(0,'rgba(255,93,122,.55)'); g.addColorStop(1,'rgba(255,93,122,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0,0,cs*.6,0,Math.PI*2); ctx.fill();
+  const R0 = cs*(.62 + portalFlash*.2);
+  const g = ctx.createRadialGradient(0,0,0,0,0,R0); g.addColorStop(0,`rgba(255,93,122,${.55+portalFlash*.35})`); g.addColorStop(.5,'rgba(192,132,252,.22)'); g.addColorStop(1,'rgba(255,93,122,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0,0,R0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle = 'rgba(8,10,24,.9)'; ctx.beginPath(); ctx.arc(0,0,cs*.11,0,Math.PI*2); ctx.fill();
   for (let k=0;k<3;k++){ ctx.rotate(time*(1.4+k*.6)); ctx.strokeStyle = `rgba(${k%2?'192,132,252':'255,93,122'},.8)`; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(0,0,cs*(.16+k*.08),0,Math.PI*1.3); ctx.stroke(); }
   ctx.restore();
@@ -810,11 +824,18 @@ function drawStation(x, y){
 function drawTower(c, type, lvl, x, y, s, ang, flash){
   const T = TOWERS[type];
   c.save(); c.translate(x, y);
-  // glowing base plate
-  c.shadowColor = T.col; c.shadowBlur = 10 + (flash||0)*14;
-  const base = c.createLinearGradient(0,-s*.4,0,s*.4); base.addColorStop(0,'#232a5c'); base.addColorStop(1,'#0e1230');
-  c.fillStyle = base; c.beginPath(); for (let k=0;k<6;k++){ const q = k/6*Math.PI*2 + Math.PI/6; c.lineTo(Math.cos(q)*s*.4, Math.sin(q)*s*.4); } c.closePath(); c.fill();
-  c.shadowBlur = 0; c.strokeStyle = T.col; c.lineWidth = 1.6; c.globalAlpha = .85; c.stroke(); c.globalAlpha = 1;
+  // star-shaped base plate with a round core
+  const spin = (type.length*1.3) + (time||0)*.15;
+  c.shadowColor = T.col; c.shadowBlur = 12 + (flash||0)*14;
+  const base = c.createRadialGradient(0,0,s*.05,0,0,s*.46); base.addColorStop(0,'#2a3270'); base.addColorStop(1,'#0e1230');
+  c.fillStyle = base; c.beginPath();
+  for (let k=0;k<10;k++){ const q = k/10*Math.PI*2 - Math.PI/2 + spin, rr = k%2 ? s*.24 : s*.46; c.lineTo(Math.cos(q)*rr, Math.sin(q)*rr); }
+  c.closePath(); c.fill(); c.shadowBlur = 0; c.strokeStyle = T.col; c.lineWidth = 1.4; c.globalAlpha = .9; c.stroke();
+  c.globalAlpha = .35; c.beginPath(); c.arc(0,0,s*.2,0,Math.PI*2); c.stroke(); c.globalAlpha = 1;
+  // two little twinkles orbiting the tower
+  for (let k=0;k<2;k++){ const q = (time||0)*(.8+k*.5) + k*3 + x*.01, tw = .5+.5*Math.sin((time||0)*3 + k*2 + y*.05);
+    const sx = Math.cos(q)*s*.42, sy = Math.sin(q)*s*.42, l = s*.05*(.6+tw);
+    c.strokeStyle = `rgba(255,255,255,${.35+tw*.5})`; c.lineWidth = 1; c.beginPath(); c.moveTo(sx-l,sy); c.lineTo(sx+l,sy); c.moveTo(sx,sy-l); c.lineTo(sx,sy+l); c.stroke(); }
   c.rotate(ang==null ? -Math.PI/2 : ang);
   c.fillStyle = T.col; c.shadowColor = T.col; c.shadowBlur = 6 + (flash||0)*10;
   if (type==='blaster'){ c.fillRect(s*.02,-s*.07,s*.34,s*.05); c.fillRect(s*.02,s*.02,s*.34,s*.05); c.beginPath(); c.arc(0,0,s*.15,0,Math.PI*2); c.fill();
@@ -829,8 +850,8 @@ function drawTower(c, type, lvl, x, y, s, ang, flash){
   if (lvl>0){ c.fillStyle = '#ffcf5a'; c.shadowColor = '#ffcf5a'; c.shadowBlur = 6; for (let k=0;k<lvl;k++){ c.beginPath(); c.arc(x - (lvl-1)*4 + k*8, y + s*.4 + 3, 2.4, 0, Math.PI*2); c.fill(); } c.shadowBlur = 0; }
 }
 function drawEnemy(en){
-  const e = ENEMIES[en.type], p = posAt(en.d), x = px(p.x), y = py(p.y) + Math.sin(time*5+en.ph)*1.5, r = e.r*cs;
-  const ahead = posAt(Math.min(pathLen, en.d+.05)), dir = Math.atan2(ahead.y-p.y, ahead.x-p.x);
+  const e = ENEMIES[en.type], p = posAt(en.d), x = px(p.x), y = py(p.y) + Math.sin(time*5+en.ph)*1.5, r = e.r*cs*Math.min(1, .2 + (en.d-startD)*1.6);
+  const ahead = posAt(Math.min(endD, en.d+.05)), dir = Math.atan2(ahead.y-p.y, ahead.x-p.x);
   ctx.save(); ctx.translate(x, y);
   // aura
   const g = ctx.createRadialGradient(0,0,0,0,0,r*2); g.addColorStop(0,`rgba(${e.rgb},.35)`); g.addColorStop(1,`rgba(${e.rgb},0)`); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0,0,r*2,0,Math.PI*2); ctx.fill();
