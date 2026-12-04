@@ -58,7 +58,8 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--flare);outline-offs
 .bank{font:700 22px var(--display);color:var(--flare);text-shadow:0 0 16px rgba(255,207,90,.45)}
 .modes{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;max-width:380px}
 .mode{display:flex;flex-direction:column;gap:6px;align-items:flex-start;text-align:left;border:1px solid var(--line);background:rgba(21,26,58,.82);color:var(--ink);border-radius:16px;padding:14px}
-.mode:hover{border-color:rgba(110,231,255,.55);box-shadow:0 0 24px rgba(110,231,255,.15)}
+.mode:disabled{opacity:.5;cursor:default}
+.mode:not(:disabled):hover{border-color:rgba(110,231,255,.55);box-shadow:0 0 24px rgba(110,231,255,.15)}
 .mode b{font:700 18px var(--display);letter-spacing:.1em}
 .mode small{color:var(--muted);font-size:12px;line-height:1.35}
 .mode .ic{font:700 20px var(--display);color:var(--orbit)}
@@ -217,7 +218,7 @@ function clean(o){
   return b;
 }
 let store = {}; try { store = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(e){ store = {}; }
-let prog = clean(store.guest), uid = null, fb = null, cloudTimer = null;
+let prog = clean(store.guest), uid = null, fb = null, cloudTimer = null, authReady = false;
 function writeLocal(){ try { localStorage.setItem(KEY, JSON.stringify(store)); } catch(e){} }
 function persist(){
   prog.v++;
@@ -248,23 +249,32 @@ async function initAccount(){
     const reach = await Promise.race([fetch('https://www.google.com/recaptcha/enterprise.js',{mode:'no-cors',cache:'force-cache'}).then(()=>true,()=>false), new Promise(r=>setTimeout(()=>r(false),4000))]);
     if (C && reach){ try { C.initializeAppCheck(app, {provider:new C.ReCaptchaEnterpriseProvider(APP_CHECK_SITE_KEY), isTokenAutoRefreshEnabled:true}); } catch(e){} }
     fb = {A, F, auth:A.getAuth(app), db:F.getFirestore(app)};
-  } catch(e){ $('sync').textContent = 'Playing offline: progress is saved on this device.'; return; }
+  } catch(e){ $('sync').textContent = 'Playing offline: progress is saved on this device.'; setReady(); return; }
   fb.A.onAuthStateChanged(fb.auth, async user => {
-    if (!user){ uid = null; prog = clean(store.guest); $('sync').textContent = 'Playing as a guest: progress is saved on this device. Log in from the lobby to save it to your account.'; refreshMenu(); return; }
+    if (!user){ uid = null; prog = clean(store.guest); $('sync').textContent = 'Playing as a guest: progress is saved on this device. Log in from the lobby to save it to your account.'; setReady(); return; }
     try {
       const snap = await withTimeout(fb.F.getDoc(fb.F.doc(fb.db,'users',user.uid)), 10000);
-      if (!snap.exists() || !snap.data().callsign){ $('sync').textContent = 'Finish creating your pilot in the lobby to save progress.'; return; }
+      if (!snap.exists() || !snap.data().callsign){ $('sync').textContent = 'Finish creating your pilot in the lobby to save progress.'; setReady(); return; }
       if (state==='play' || state==='paused') return;   // never swap progress in the middle of a game
       uid = user.uid;
       const cloud = clean(snap.data().starguard);
       const cache = store.cache && store.cache.uid===uid ? clean(store.cache) : null;
-      if (cache && cache.v > cloud.v){ prog = cache; prog.v--; persist(); }      // keep whichever copy is newer
-      else { prog = cloud; store.cache = {uid, ...prog}; writeLocal(); }
+      if (cache && cache.v > cloud.v) prog = cache;      // keep whichever copy is newer
+      else prog = cloud;
+      // an endless run that was saved as a guest on this device while you were logged in belongs to you: move it over
+      const g = clean(store.guest);
+      if (g.endless.run && !prog.endless.run){ prog.endless.run = g.endless.run; prog.endless.best = Math.max(prog.endless.best, g.endless.best);
+        store.guest = {...g, endless:{best:g.endless.best, run:null}}; }
+      prog.v = Math.max(prog.v, cloud.v); persist();
       $('sync').textContent = `Playing as ${String(snap.data().callsign).slice(0,16)}: progress saves to your account.`;
-      refreshMenu();
-    } catch(e){ $('sync').textContent = 'Couldn’t reach your account. Progress is saved on this device.'; }
+      setReady();
+    } catch(e){ $('sync').textContent = 'Couldn’t reach your account. Progress is saved on this device.'; setReady(); }
   });
 }
+
+// games can only start once we know whose progress to save to (a guest's or a logged-in pilot's)
+function setReady(){ authReady = true; refreshMenu(); }
+setTimeout(()=>{ if (!authReady){ $('sync').textContent = 'Your account is taking a while: progress is saved on this device for now.'; setReady(); } }, 8000);
 
 // ---------- sound effects ----------
 let actx = null, muted = !!store.muted, musicOn = store.musicOn !== false, audioReady = false, sfxBus = null, noiseBuf = null;
@@ -848,6 +858,8 @@ function refreshMenu(){
   $('mMissions').textContent = `${cleared}/${LEVELS.length} sectors · ${rateSum}/${LEVELS.length*3} ★ ratings`;
   const run = prog.endless.run;
   $('mEndless').textContent = run ? `Run saved at wave ${run.wave} · best ${prog.endless.best}` : prog.endless.best ? `Best: wave ${prog.endless.best}` : 'Waves that never stop';
+  for (const id of ['missionsBtn','endlessBtn']) $(id).disabled = !authReady;
+  if (!authReady) $('sync').textContent = 'Connecting to your account…';
   // missions list
   const box = $('sectors'); box.textContent = '';
   LEVELS.forEach((L, i) => {
