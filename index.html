@@ -28,7 +28,7 @@ body{font:16px/1.5 var(--body);overflow-x:hidden}
 header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .brand{font:700 22px var(--display);letter-spacing:.22em;margin:0}
 .brand small{display:block;font:600 11px var(--display);letter-spacing:.2em;color:var(--muted);margin-top:2px}
-.me{text-decoration:none;color:inherit;display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:999px;padding:6px 14px 6px 6px;background:rgba(21,26,58,.6);font-family:var(--display);letter-spacing:.04em}
+.me{text-decoration:none;color:inherit;font:inherit;cursor:pointer;display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:999px;padding:6px 14px 6px 6px;background:rgba(21,26,58,.6);font-family:var(--display);letter-spacing:.04em}
 .me .dot{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#6ee7ff,#7c9cff);color:#0b0d1f;font-weight:700}
 .me .st{color:var(--flare);font-weight:700;font-variant-numeric:tabular-nums}
 .hero{text-align:center;margin:56px 0 30px}
@@ -67,7 +67,7 @@ footer a{color:var(--muted)}
 <div class="wrap">
   <header>
     <p class="brand" id="brand">LOBBY<small>CHOOSE YOUR WORLD</small></p>
-    <a class="me" id="me" href="starhop/" title="Your account" aria-haspopup="dialog"><span class="dot" id="meDot">?</span><span id="meName">Guest</span><span class="st" id="meStars">★ 0</span></a>
+    <button class="me" id="me" type="button" title="Your account" aria-haspopup="dialog"><span class="dot" id="meDot">?</span><span id="meName">Guest</span><span class="st" id="meStars">★ 0</span></button>
   </header>
 
   <section class="hero">
@@ -133,7 +133,7 @@ const modal = document.getElementById('acctModal'), acctFrame = document.getElem
 let lastFocus = null;
 function openAcct(){ lastFocus = document.activeElement; acctFrame.src = 'starhop/?embed=account'; modal.hidden = false; document.getElementById('acctClose').focus(); }
 function closeAcct(){ modal.hidden = true; acctFrame.src = 'about:blank'; showMe(); if (lastFocus) lastFocus.focus(); }
-document.getElementById('me').addEventListener('click', e => { e.preventDefault(); openAcct(); });
+document.getElementById('me').addEventListener('click', openAcct);
 document.getElementById('acctClose').addEventListener('click', closeAcct);
 modal.addEventListener('click', e => { if (e.target===modal) closeAcct(); });
 addEventListener('keydown', e => { if (e.key==='Escape' && !modal.hidden) closeAcct(); });
