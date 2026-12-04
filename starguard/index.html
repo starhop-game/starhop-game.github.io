@@ -24,7 +24,9 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--flare);outline-offs
 .hud{position:absolute;inset:0 0 auto 0;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:max(10px,env(safe-area-inset-top,0px)) 12px 0;pointer-events:none;font-family:var(--display)}
 .hud .stat{display:flex;gap:14px;font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.03em;align-items:center}
 .hud .stat span{display:flex;align-items:center;gap:5px;text-shadow:0 0 12px currentColor}
-.hud .lives{color:#ff8fa3}.hud .cred{color:var(--flare)}.hud .wave{color:var(--muted);font-size:12px;letter-spacing:.1em;text-shadow:none}
+.hud .lives{color:#ff8fa3}.hud .cred{color:var(--flare)}.hud .star{color:#ffe28a}
+.hud .star.bump{animation:bump .35s ease}
+@keyframes bump{40%{transform:scale(1.25)}}.hud .wave{color:var(--muted);font-size:12px;letter-spacing:.1em;text-shadow:none}
 .hud .btns{display:flex;gap:6px;pointer-events:auto}
 .chip{background:rgba(11,13,31,.6);border:1px solid var(--line);color:var(--muted);border-radius:9px;font:700 12px var(--display);padding:6px 10px;letter-spacing:.06em}
 .chip.on{color:var(--ink);border-color:rgba(110,231,255,.5);box-shadow:0 0 12px rgba(110,231,255,.25)}
@@ -96,7 +98,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--flare);outline-offs
   <canvas id="c" aria-label="Starguard battlefield. Tap an empty square to build a tower."></canvas>
 
   <div class="hud" id="hud" hidden>
-    <div class="stat"><span class="lives" title="Station lives">♥ <b id="hLives">20</b></span><span class="cred" title="Credits">◈ <b id="hCred">0</b></span><span class="wave" id="hWave">WAVE 0/10</span></div>
+    <div class="stat"><span class="lives" title="Station lives">♥ <b id="hLives">20</b></span><span class="cred" title="Credits">◈ <b id="hCred">0</b></span><span class="star" title="Stars">★ <b id="hStars">0</b></span><span class="wave" id="hWave">WAVE 0/10</span></div>
     <div class="btns"><button class="chip" id="speedBtn" type="button" aria-label="Game speed">1×</button><button class="chip" id="pauseBtn" type="button" aria-label="Pause">❚❚</button></div>
   </div>
   <div class="bottom" id="bottom" hidden><button class="wavebtn" id="waveBtn" type="button">START WAVE 1</button></div>
@@ -434,7 +436,7 @@ function drawScenery(){
 // ---------- game state ----------
 let state = 'menu', mode = 'missions', level = null, lvIdx = 0, pathCells = new Set(), segs = [], pathLen = 0;
 let towers = [], enemies = [], shots = [], fx = [], parts = [], pops = [], spawnQ = [], wave = 0, waveActive = false, waveClock = 0;
-let lives = 0, credits = 0, speed = 1, runStars = 0, sel = null, time = 0, toastT = 0, shakeT = 0, hurt = 0, stationHit = 0, maxLives = 20;
+let kills = 0, lives = 0, credits = 0, speed = 1, runStars = 0, sel = null, time = 0, toastT = 0, shakeT = 0, hurt = 0, stationHit = 0, maxLives = 20;
 
 function buildPath(pts){
   pathCells = new Set(); segs = []; pathLen = 0;
@@ -454,7 +456,7 @@ const power = () => 1 + 0.08*prog.upg.power;
 
 function setupBoard(lv){
   level = lv; buildPath(lv.path);
-  towers = []; enemies = []; shots = []; fx = []; parts = []; pops = []; spawnQ = []; wave = 0; waveActive = false; sel = null; runStars = 0;
+  towers = []; enemies = []; shots = []; fx = []; parts = []; pops = []; spawnQ = []; wave = 0; waveActive = false; sel = null; runStars = 0; kills = 0;
   maxLives = BASE_LIVES + 3*prog.upg.hull; lives = maxLives; credits = lv.credits + 30*prog.upg.credits; speed = 1; hurt = 0; stationHit = 0;
 }
 function enterPlay(){
@@ -583,13 +585,18 @@ function update(dt){
     en.dead = true; const e = ENEMIES[en.type]; credits += e.rew;
     const p = posAt(en.d);
     pops.push({x:p.x, y:p.y-.2, t:0, text:'+'+e.rew, col:'255,207,90'});
+    // endless only: kills earn stars too (bosses 5, tanks 1, and 1 for every 5 drones or runners)
+    if (mode==='endless'){
+      const gain = en.type==='boss' ? 5 : en.type==='tank' ? 1 : (++kills % 5 === 0 ? 1 : 0);
+      if (gain){ prog.stars += gain; runStars += gain; pops.push({x:p.x, y:p.y-.55, t:0, text:`+${gain} ★`, col:'255,226,138'}); starBump(); }
+    }
     if (en.type==='boss'){ burst(p.x, p.y, e.rgb, 60, 4); burst(p.x, p.y, '255,207,90', 30, 3); fx.push({type:'ring', x:p.x, y:p.y, r:2.4, t:0, dur:.7, rgb:'255,207,90'}); shakeT = .4; sfx('boom'); toast('BOSS DOWN'); }
     else { burst(p.x, p.y, e.rgb, en.type==='tank' ? 22 : 12, 2.2); fx.push({type:'ring', x:p.x, y:p.y, r:.7, t:0, dur:.3, rgb:e.rgb}); sfx(en.type==='tank' ? 'tank' : 'pop'); }
   }
   enemies = enemies.filter(en => !en.dead && !en.done);
   if (lives <= 0){ lives = 0; updateHud(); return endGame(false); }
   if (waveActive && !spawnQ.length && !enemies.length){
-    waveActive = false; runStars++; prog.stars++;
+    waveActive = false; runStars++; prog.stars++; starBump();
     credits += 20 + Math.min(wave, 30)*3;
     if (mode==='endless'){
       let bonus = 0; if (wave % 10 === 0){ bonus = 5; prog.stars += bonus; runStars += bonus; }
@@ -607,6 +614,7 @@ function update(dt){
 function burst(x, y, rgb, n, sp){
   for (let i=0;i<n;i++){ const a = Math.random()*Math.PI*2, v = (.4+Math.random())*(sp||2); parts.push({x, y, vx:Math.cos(a)*v, vy:Math.sin(a)*v, life:.35+Math.random()*.45, max:.8, rgb, s:2+Math.random()*1.5}); }
 }
+function starBump(){ const e = $('hStars').parentElement; e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); }
 function toast(t, boss){ const e = $('toast'); e.textContent = t; e.classList.toggle('boss', !!boss); e.hidden = false; toastT = 2; }
 
 function rating(){ return lives >= maxLives*0.9 ? 3 : lives >= maxLives*0.5 ? 2 : 1; }
@@ -837,7 +845,7 @@ function sell(t){
 
 // ---------- UI ----------
 function updateHud(){
-  $('hLives').textContent = lives; $('hCred').textContent = credits;
+  $('hLives').textContent = lives; $('hCred').textContent = credits; $('hStars').textContent = prog.stars.toLocaleString('en-US');
   $('hWave').textContent = mode==='endless' ? `WAVE ${wave} · BEST ${prog.endless.best}` : `WAVE ${wave}/${level ? level.waves : 0}`;
   const wb = $('waveBtn');
   if (waveActive){ wb.disabled = true; wb.textContent = `WAVE ${wave} · ${enemies.length + spawnQ.length} LEFT`; }
