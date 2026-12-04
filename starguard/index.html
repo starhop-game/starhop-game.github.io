@@ -125,7 +125,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--flare);outline-offs
 
   <div class="hud" id="hud" hidden>
     <div class="stat"><span class="lives" title="Station lives">♥ <b id="hLives">20</b></span><span class="cred" title="Credits">◈ <b id="hCred">0</b></span><span class="star" title="Stars">★ <b id="hStars">0</b></span><span class="elite" id="hEliteWrap" title="Elite towers: used / available">♛ <b id="hElite">0/1</b></span><span class="wave" id="hWave">WAVE 0/10</span></div>
-    <div class="btns"><button class="chip" id="speedBtn" type="button" aria-label="Game speed">1×</button><button class="chip" id="pauseBtn" type="button" aria-label="Pause">❚❚</button></div>
+    <div class="btns"><button class="chip" id="autoBtn" type="button" aria-label="Start waves automatically" title="Start waves automatically">AUTO</button><button class="chip" id="speedBtn" type="button" aria-label="Game speed">1×</button><button class="chip" id="pauseBtn" type="button" aria-label="Pause">❚❚</button></div>
   </div>
   <div class="bottom" id="bottom" hidden><button class="wavebtn" id="waveBtn" type="button">START WAVE 1</button><button class="rebootbtn" id="rebootBtn" type="button" hidden>⟳ REBOOT</button></div>
   <div class="sheet" id="sheet" hidden></div>
@@ -562,9 +562,13 @@ function setupBoard(lv){
   towers = []; enemies = []; shots = []; fx = []; parts = []; pops = []; spawnQ = []; wave = 0; waveActive = false; sel = null; runStars = 0; kills = 0;
   maxLives = rules.lives || (BASE_LIVES + 3*prog.upg.hull); lives = maxLives; credits = rules.credits != null ? rules.credits : lv.credits + 30*prog.upg.credits; speed = store.speed===2 ? 2 : 1; hurt = 0; stationHit = 0;
 }
+// auto mode: the next wave starts by itself a few seconds after the last one ends
+const AUTO_DELAY = 4;
+let autoWave = !!store.autoWave, autoT = AUTO_DELAY;
 function enterPlay(){
   state = 'play'; hidePanels(); $('hud').hidden = false; $('bottom').hidden = false; $('sheet').hidden = true; placeWaveBtn();
   $('speedBtn').textContent = speed+'×'; $('speedBtn').classList.toggle('on', speed===2);
+  $('autoBtn').classList.toggle('on', autoWave); autoT = AUTO_DELAY;
   updateHud(); sfx('wave'); startMusic();
 }
 function startMission(i){ mode = 'missions'; lvIdx = i; setupBoard(LEVELS[i]); enterPlay(); if (LEVELS[i].rule) toast(LEVELS[i].rule.toUpperCase()); }
@@ -662,6 +666,10 @@ function update(dt){
   if (state!=='play') return;
   stat('time', dt);
   dt *= speed;
+  if (autoWave && !waveActive && wave < level.waves){
+    if (!towers.length) autoT = AUTO_DELAY;                // waits until you've built your first tower
+    else if ((autoT -= dt) <= 0){ autoT = AUTO_DELAY; callWave(); }
+  }
   if (waveActive){ waveClock += dt; while (spawnQ.length && spawnQ[0].t <= waveClock) spawn(spawnQ.shift()); }
   // enemies
   for (const en of enemies){
@@ -1123,7 +1131,9 @@ function updateHud(){
   $('rebootBtn').hidden = mode!=='endless';
   $('rebootBtn').classList.toggle('lit', wave >= CYCLE_WAVES);
   const wb = $('waveBtn');
+  wb.classList.toggle('auto', autoWave);
   if (waveActive){ wb.disabled = true; wb.textContent = `WAVE ${wave} · ${enemies.length + spawnQ.length} LEFT`; }
+  else if (autoWave){ wb.disabled = true; wb.textContent = towers.length ? `WAVE ${wave+1} · ${Math.max(1, Math.ceil(autoT))}` : 'BUILD A TOWER TO BEGIN'; }
   else { wb.disabled = false; wb.textContent = `START WAVE ${wave+1}`; }
   if (!$('sheet').hidden){ for (const x of $('sheet').querySelectorAll('button[data-need]')) x.disabled = credits < +x.dataset.need; }
 }
@@ -1235,6 +1245,8 @@ function resume(){ if (state!=='paused') return; state = 'play'; $('pausePanel')
 cv.addEventListener('pointerdown', e => { e.preventDefault(); onTap(e); });
 $('waveBtn').addEventListener('click', callWave);
 $('rebootBtn').addEventListener('click', ()=>{ sfx('click'); askReboot(); });
+$('autoBtn').addEventListener('click', ()=>{ autoWave = !autoWave; store.autoWave = autoWave; writeLocal(); autoT = AUTO_DELAY; sfx('click');
+  $('autoBtn').classList.toggle('on', autoWave); toast(autoWave ? 'AUTO WAVES ON' : 'AUTO WAVES OFF'); updateHud(); });
 $('speedBtn').addEventListener('click', ()=>{ speed = speed===1 ? 2 : 1; store.speed = speed; writeLocal(); sfx('click'); $('speedBtn').textContent = speed+'×'; $('speedBtn').classList.toggle('on', speed===2); });
 $('pauseBtn').addEventListener('click', ()=>{ sfx('click'); pause(); });
 $('resumeBtn').addEventListener('click', ()=>{ sfx('click'); resume(); });
