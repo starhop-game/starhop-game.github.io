@@ -155,6 +155,8 @@ function closeAcct(){ modal.hidden = true; acctFrame.src = 'about:blank'; showMe
 document.getElementById('me').addEventListener('click', openAcct);
 modal.addEventListener('click', e => { if (e.target===modal) closeAcct(); });
 addEventListener('keydown', e => { if (e.key==='Escape' && !modal.hidden) closeAcct(); });
+// open each world fresh, never from a copy the browser saved earlier (phones' in-app browsers hold on to old copies)
+for (const a of document.querySelectorAll('a.card')) a.addEventListener('click', e => { e.preventDefault(); location.href = a.getAttribute('href') + '?v=' + Date.now(); });
 addEventListener('message', e => { if (e.origin===location.origin && e.data && e.data.starhop==='close') closeAcct(); });
 
 const reduce = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch(e){ return false; } })();
