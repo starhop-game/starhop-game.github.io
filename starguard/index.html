@@ -851,11 +851,13 @@ function drawTower(c, type, lvl, x, y, s, ang, flash){
   if (type==='pulse'){ c.strokeStyle = `rgba(233,190,255,${.55+(flash||0)*.4})`; c.lineWidth = 1.6; c.beginPath(); c.ellipse(0,0,r*(1.55+(flash||0)*.3),r*.45,-.35,0,Math.PI*2); c.stroke(); }
   // elite ring, front half over the planet
   if (lvl>=3){ c.strokeStyle = 'rgba(255,207,90,.95)'; c.lineWidth = 2.2; c.beginPath(); c.ellipse(0,0,r*1.75,r*.55,-.35,0,Math.PI); c.stroke(); }
-  // moons: one per upgrade level
-  for (let k=0;k<Math.min(lvl,3);k++){
-    const q = tm*(1.1 - k*.2) + k*2.1 + x*.013, mx = Math.cos(q)*r*1.45, my = Math.sin(q)*r*.6 - r*.05;
-    const mg = c.createRadialGradient(mx-1, my-1, .3, mx, my, 3); mg.addColorStop(0,'#fff6d6'); mg.addColorStop(1,'#c9a04a');
-    c.fillStyle = mg; c.beginPath(); c.arc(mx, my, 2.6, 0, Math.PI*2); c.fill();
+  // upgrade level: small rank chevrons on the lower part of the planet, one per level
+  const n = Math.min(lvl, 3);
+  if (n){ const cw = Math.max(3, r*.3), gap = cw*.6, y0 = r*.62 - (n-1)*gap;
+    c.lineCap = 'round'; c.lineJoin = 'round'; c.lineWidth = Math.max(1.6, r*.11);
+    for (let k=0;k<n;k++){ const yy = y0 + k*gap;
+      c.strokeStyle = 'rgba(11,13,31,.7)'; c.lineWidth += 1.6; c.beginPath(); c.moveTo(-cw, yy+cw*.55); c.lineTo(0, yy); c.lineTo(cw, yy+cw*.55); c.stroke();
+      c.lineWidth -= 1.6; c.strokeStyle = lvl>=3 ? '#ffcf5a' : '#e9ecff'; c.beginPath(); c.moveTo(-cw, yy+cw*.55); c.lineTo(0, yy); c.lineTo(cw, yy+cw*.55); c.stroke(); }
   }
   c.restore();
 }
