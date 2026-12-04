@@ -1189,7 +1189,7 @@ function renderStats(){
   const section = (title, node) => { const s = el('div'); s.append(el('h4', null, title), node); box.append(s); };
   const tiles = list => { const t = el('div', 'tiles'); for (const [k, v, sub] of list){ const d = el('div', 'tile'); d.append(el('span', null, k), el('b', null, v)); if (sub) d.append(el('small', null, sub)); t.append(d); } return t; };
   const bars = (list, total, unit) => { const b = el('div', 'bars'); const max = Math.max(1, ...list.map(x=>x[1]));
-    for (const [name, v, col] of list){ const r = el('div', 'bar'); const tr = el('div', 'track'), f = el('div', 'fill'); f.style.width = (total ? v/Math.max(1,total)*100 : v/max*100)+'%';   // the bar is as full as its share f.style.background = col; tr.append(f);
+    for (const [name, v, col] of list){ const r = el('div', 'bar'); const tr = el('div', 'track'), f = el('div', 'fill'); f.style.width = (total ? v/Math.max(1,total)*100 : v/max*100)+'%'; /* the bar is as full as its share */ f.style.background = col; tr.append(f);
       r.append(el('span', null, name), tr, el('em', null, `${short(v)}${unit||''}${total ? ' · '+Math.round(v/Math.max(1,total)*100)+'%' : ''}`)); b.append(r); } return b; };
   section('OVERVIEW', tiles([
     ['Total damage', short(totalDmg)], ['Enemies destroyed', fmt(totalKills)],
