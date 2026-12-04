@@ -69,11 +69,15 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--flare);outline-offs
 .mode small{color:var(--muted);font-size:12px;line-height:1.35}
 .mode .ic{font:700 20px var(--display);color:var(--orbit)}
 .sectors{display:flex;flex-direction:column;gap:8px;width:100%;max-width:360px}
+#missionsPanel{justify-content:flex-start;padding-top:max(24px,env(safe-area-inset-top,0px))}
 .sector{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 10px;text-align:left;border:1px solid var(--line);background:rgba(21,26,58,.82);color:var(--ink);border-radius:14px;padding:12px 14px}
 .sector:not(:disabled):hover{border-color:rgba(110,231,255,.55)}
 .sector b{font:700 16px var(--display);letter-spacing:.08em}
 .sector small{color:var(--muted);font-size:12px;grid-column:1}
 .sector .rate{grid-row:1/3;grid-column:2;font-size:18px;letter-spacing:2px;color:var(--flare)}
+.msect{font:700 11px var(--display);letter-spacing:.2em;color:var(--orbit);text-align:left;margin:6px 2px 0}
+.sector.special{border-color:rgba(192,132,252,.35)}
+.sector .rule{grid-column:1;font:700 11px var(--display);letter-spacing:.06em;color:#d9b8ff;font-style:normal}
 .sector .rate .off{color:rgba(143,151,201,.3)}
 .sector:disabled{opacity:.45;cursor:default}
 .how{color:var(--muted);font-size:13px;margin:0;max-width:34ch}
@@ -127,7 +131,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--flare);outline-offs
     <p class="tag">Build towers along the lane. Stop every drone before it reaches your station.</p>
     <div class="bank" id="mStars">★ 0</div>
     <div class="modes">
-      <button class="mode" id="missionsBtn" type="button"><span class="ic">◆</span><b>MISSIONS</b><small id="mMissions">3 sectors to clear</small></button>
+      <button class="mode" id="missionsBtn" type="button"><span class="ic">◆</span><b>MISSIONS</b><small id="mMissions">Sectors and special missions</small></button>
       <button class="mode" id="endlessBtn" type="button"><span class="ic">∞</span><b>ENDLESS</b><small id="mEndless">Waves that never stop</small></button>
     </div>
     <div class="row"><button class="ghost" id="upgBtn" type="button">★ UPGRADES</button><button class="ghost" id="statsBtn" type="button">STATS</button><button class="ghost" id="musicBtn" type="button">MUSIC ON</button><button class="ghost" id="soundBtn" type="button">SOUND ON</button></div>
@@ -192,7 +196,27 @@ const LEVELS = [
    path:[[-1,1],[6,1],[6,4],[2,4],[2,8],[7,8],[7,11],[1,11],[1,13]]},
   {name:'CORE',    desc:'The final defense. Heavy armor, big bosses.', waves:15, hp:1.45, credits:180,
    path:[[9,2],[1,2],[1,5],[7,5],[7,8],[1,8],[1,11],[7,11],[7,13]]},
+  // special missions: each one bends a rule
+  {name:'SNIPER ALLEY', special:true, rule:'Railguns only', desc:'Long straight lanes. Line them up.', waves:10, hp:2.7, credits:260,
+   rules:{only:['rail']}, path:[[-1,2],[7,2],[7,6],[1,6],[1,10],[7,10],[7,13]]},
+  {name:'DEEP FREEZE', special:true, rule:'Frost and Blaster only · enemies 30% faster', desc:'Slow them down or lose.', waves:10, hp:1.0, credits:220,
+   rules:{only:['frost','blaster'], spd:1.3}, path:[[4,-1],[4,3],[7,3],[7,7],[1,7],[1,11],[4,11],[4,13]]},
+  {name:'NO UPGRADES', special:true, rule:'Towers can’t be upgraded', desc:'More credits, but every tower stays level 1.', waves:10, hp:1.6, credits:420,
+   rules:{noUpgrade:true, rewMul:1.4}, path:[[-1,6],[3,6],[3,1],[6,1],[6,11],[2,11],[2,13]]},
+  {name:'SHOESTRING', special:true, rule:'Tiny budget · kills pay double', desc:'Start broke and earn every tower.', waves:10, hp:1.6, credits:70,
+   rules:{rewMul:2, credits:70}, path:[[4,-1],[4,2],[1,2],[1,6],[7,6],[7,10],[4,10],[4,13]]},
+  {name:'GLASS STATION', special:true, rule:'One life · nothing may get through', desc:'A long lane and zero room for error.', waves:8, hp:0.9, credits:260,
+   rules:{lives:1}, path:[[-1,1],[7,1],[7,4],[1,4],[1,7],[7,7],[7,10],[1,10],[1,13]]},
+  {name:'BOSS RUSH', special:true, rule:'Bosses every wave', desc:'Big targets, big rewards.', waves:8, hp:1.2, credits:380,
+   rules:{mix:'boss'}, path:[[9,3],[2,3],[2,7],[6,7],[6,10],[3,10],[3,13]]},
+  {name:'SWARM', special:true, rule:'Pulse and Frost only · huge, fast swarms', desc:'Dozens of fast, fragile drones.', waves:10, hp:1.9, credits:260,
+   rules:{only:['pulse','frost'], mix:'swarm', spd:1.2}, path:[[-1,4],[3,4],[3,1],[7,1],[7,8],[2,8],[2,11],[5,11],[5,13]]},
+  {name:'SIX TOWERS', special:true, rule:'Build at most 6 towers', desc:'Pick your spots and upgrade hard.', waves:12, hp:1.7, credits:320,
+   rules:{maxTowers:6}, path:[[9,2],[1,2],[1,5],[7,5],[7,8],[1,8],[1,11],[7,11],[7,13]]},
+  {name:'IRON TIDE', special:true, rule:'Armored tanks only', desc:'Every enemy is a tank. Armor matters.', waves:10, hp:1.35, credits:300,
+   rules:{mix:'tank'}, path:[[9,1],[1,1],[1,4],[7,4],[7,7],[1,7],[1,10],[7,10],[7,13]]},
 ];
+const SECTOR_COUNT = LEVELS.filter(l => !l.special).length;
 // endless: one long serpentine lane, so every build square watches two stretches of it
 const ENDLESS = {name:'ENDLESS', waves:Infinity, hp:1.05, credits:200,
   path:[[-1,1],[7,1],[7,4],[1,4],[1,7],[7,7],[7,10],[1,10],[1,12],[4,12],[4,13]]};
@@ -493,19 +517,20 @@ const power = () => 1 + 0.08*prog.upg.power;
 const stat = (k, n) => { prog.stats[k] = (prog.stats[k] || 0) + (n == null ? 1 : n); };
 const statMax = (k, n) => { if (n > (prog.stats[k] || 0)) prog.stats[k] = n; };
 let waveKills = 0;
+let rules = {};
 function setupBoard(lv){
-  level = lv; buildPath(lv.path);
+  level = lv; rules = lv.rules || {}; buildPath(lv.path);
   towers = []; enemies = []; shots = []; fx = []; parts = []; pops = []; spawnQ = []; wave = 0; waveActive = false; sel = null; runStars = 0; kills = 0;
-  maxLives = BASE_LIVES + 3*prog.upg.hull; lives = maxLives; credits = lv.credits + 30*prog.upg.credits; speed = store.speed===2 ? 2 : 1; hurt = 0; stationHit = 0;
+  maxLives = rules.lives || (BASE_LIVES + 3*prog.upg.hull); lives = maxLives; credits = rules.credits != null ? rules.credits : lv.credits + 30*prog.upg.credits; speed = store.speed===2 ? 2 : 1; hurt = 0; stationHit = 0;
 }
 function enterPlay(){
   state = 'play'; hidePanels(); $('hud').hidden = false; $('bottom').hidden = false; $('sheet').hidden = true; placeWaveBtn();
   $('speedBtn').textContent = speed+'×'; $('speedBtn').classList.toggle('on', speed===2);
   updateHud(); sfx('wave'); startMusic();
 }
-function startMission(i){ mode = 'missions'; lvIdx = i; setupBoard(LEVELS[i]); enterPlay(); }
+function startMission(i){ mode = 'missions'; lvIdx = i; setupBoard(LEVELS[i]); enterPlay(); if (LEVELS[i].rule) toast(LEVELS[i].rule.toUpperCase()); }
 function startEndless(cont, retry){
-  mode = 'endless'; setupBoard(ENDLESS);
+  mode = 'endless'; setupBoard(ENDLESS); rules = {};
   if (retry) stat('retries'); else if (!cont) stat('endlessRuns');
   const run = cont && prog.endless.run;
   if (run){
@@ -524,12 +549,13 @@ function saveEndless(){
 }
 
 function makeWave(n){
+  if (mode==='missions' && rules.mix) return specialWave(n);
   const q = [], endless = mode==='endless';
   const count = Math.min(endless ? 60 : 99, 5 + n*2);
   // endless gets much harder as it goes: health grows faster every wave, and enemies get quicker and tougher
   const hpm = endless ? level.hp * (1 + 0.2*(n-1)) * Math.pow(1.075, n-1)
                       : level.hp * (1 + 0.17*(n-1)) * Math.pow(1.035, n-1);
-  const spd = endless ? Math.min(1.6, 1 + 0.015*(n-1)) : 1, armor = endless ? Math.floor(n/6) : 0;
+  const spd = endless ? Math.min(1.6, 1 + 0.015*(n-1)) : (rules.spd || 1), armor = endless ? Math.floor(n/6) : 0;
   const gap = endless ? Math.max(.45, 1 - n*0.012) : 1;     // later endless waves also arrive packed tighter
   let t = 0;
   for (let i=0;i<count;i++){
@@ -544,6 +570,20 @@ function makeWave(n){
   if (n%5===0){ const bosses = endless ? 1 + Math.floor(n/10) : 1; for (let k=0;k<bosses;k++) q.push({t:t+1.2+k*2.5, type:'boss', hpm: hpm*(1+n*0.04), spd, armor}); }
   // from wave 25, a boss escorts every endless wave
   else if (endless && n>=25) q.push({t:t+1.2, type:'boss', hpm: hpm*0.8, spd, armor});
+  return q;
+}
+function specialWave(n){
+  const q = [], hpm = level.hp * (1 + 0.17*(n-1)) * Math.pow(1.035, n-1), spd = rules.spd || 1; let t = 0;
+  if (rules.mix==='boss'){
+    const bosses = 1 + Math.floor(n/3);
+    for (let i=0;i<n+2;i++){ q.push({t, type: i%3===0 ? 'runner' : 'drone', hpm, spd}); t += .6; }
+    for (let k=0;k<bosses;k++){ q.push({t:t+.8+k*2.2, type:'boss', hpm, spd}); }
+  } else if (rules.mix==='swarm'){
+    for (let i=0;i<12+n*4;i++){ q.push({t, type: i%2 ? 'runner' : 'drone', hpm: hpm*.55, spd}); t += .22; }
+  } else if (rules.mix==='tank'){
+    for (let i=0;i<4+n;i++){ q.push({t, type:'tank', hpm, spd}); t += .95; }
+    if (n%5===0) q.push({t:t+1.2, type:'boss', hpm, spd});
+  }
   return q;
 }
 function callWave(){
@@ -637,9 +677,9 @@ function update(dt){
   shots = shots.filter(s => !s.dead);
   // deaths and rewards
   for (const en of enemies) if (en.hp <= 0 && !en.dead){
-    en.dead = true; const e = ENEMIES[en.type]; credits += e.rew; stat('credEarned', e.rew); stat('kill_'+en.type); if (en.src) stat('kb_'+en.src); waveKills++;
+    en.dead = true; const e = ENEMIES[en.type], rew = Math.round(e.rew * (mode==='missions' && rules.rewMul || 1)); credits += rew; stat('credEarned', rew); stat('kill_'+en.type); if (en.src) stat('kb_'+en.src); waveKills++;
     const p = posAt(en.d);
-    pops.push({x:p.x, y:p.y-.2, t:0, text:'+'+e.rew, col:'255,207,90'});
+    pops.push({x:p.x, y:p.y-.2, t:0, text:'+'+rew, col:'255,207,90'});
     // endless only: every kill earns stars, more for tougher enemies
     if (mode==='endless'){
       const gain = KILL_STARS[en.type] || 0;
@@ -714,7 +754,7 @@ function endGame(won){
     $('oRate').innerHTML = won ? [1,2,3].map(i=>i<=r?'★':'<span class="off">★</span>').join('') : '';
     $('oText').textContent = won ? `${level.name} cleared with ${lives} lives left.` : `${level.name} fell on wave ${wave} of ${level.waves}.`;
     $('oStars').textContent = `+★ ${runStars}`;
-    if (won && lvIdx+1 < LEVELS.length) b('act', 'NEXT SECTOR', ()=>startMission(lvIdx+1));
+    if (won && lvIdx+1 < LEVELS.length && missionOpen(lvIdx+1)) b('act', LEVELS[lvIdx+1].special ? 'NEXT MISSION' : 'NEXT SECTOR', ()=>startMission(lvIdx+1));
     b(won ? 'ghost' : 'act', won ? 'PLAY AGAIN' : 'TRY AGAIN', ()=>startMission(lvIdx));
     b('ghost', 'MISSIONS', ()=>{ showMenu(); openMissions(); });
   }
@@ -785,14 +825,25 @@ function lanePath(){
   for (const s of segs){ const e = s.at + s.len; if (e > startD && e < endD) ctx.lineTo(px(s.x1), py(s.y1)); }
   ctx.lineTo(px(z.x), py(z.y));
 }
+// the lane is a river of stardust: a dark nebula band with faint edges and specks of light drifting toward the station
+const DUST = Array.from({length:150}, () => ({o:Math.random(), side:(Math.random()-.5)*.62, sp:.18+Math.random()*.35, tw:Math.random()*6, s:Math.random()<.15 ? 1.6 : .9, warm:Math.random()<.25}));
 function drawLane(){
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   lanePath();
-  ctx.strokeStyle = 'rgba(110,231,255,.07)'; ctx.lineWidth = cs*.98; ctx.stroke();
-  ctx.strokeStyle = 'rgba(11,13,31,.55)'; ctx.lineWidth = cs*.78; ctx.stroke();
-  ctx.save();
-  ctx.strokeStyle = `rgba(110,231,255,${.28+.08*Math.sin(time*2)})`; ctx.lineWidth = 1.5; ctx.setLineDash([2, cs*.32]); ctx.lineDashOffset = -time*cs*1.2; ctx.stroke();
-  ctx.restore(); ctx.setLineDash([]);
+  ctx.strokeStyle = 'rgba(120,90,220,.10)'; ctx.lineWidth = cs*1.02; ctx.stroke();
+  ctx.strokeStyle = 'rgba(9,8,28,.78)'; ctx.lineWidth = cs*.86; ctx.stroke();
+  ctx.strokeStyle = 'rgba(70,50,150,.22)'; ctx.lineWidth = cs*.5; ctx.stroke();
+  ctx.strokeStyle = 'rgba(110,231,255,.06)'; ctx.lineWidth = cs*.16; ctx.stroke();
+  // drifting stardust
+  const len = endD - startD; if (len <= 0) return;
+  const step = .02;
+  for (const d of DUST){
+    const at = startD + ((d.o*len + time*d.sp) % len), p = posAt(at), q = posAt(Math.min(endD, at+step));
+    let nx = -(q.y-p.y), ny = q.x-p.x; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+    const a = .25 + .55*(.5+.5*Math.sin(time*2.2 + d.tw));
+    ctx.fillStyle = d.warm ? `rgba(255,214,170,${a})` : `rgba(220,230,255,${a})`;
+    ctx.fillRect(px(p.x + nx*d.side*.9) - d.s/2, py(p.y + ny*d.side*.9) - d.s/2, d.s, d.s);
+  }
 }
 function drawPortal(x, y){
   ctx.save(); ctx.translate(x, y); ctx.globalCompositeOperation = 'lighter';
@@ -901,11 +952,14 @@ function openSheet(){
   const sh = $('sheet'); sh.textContent = ''; sh.hidden = false;
   const t = towerAt(sel.x, sel.y);
   if (!t){
-    sh.append(el('h3', null, 'BUILD A TOWER'), el('p', 'sub', `You have ◈ ${credits}.`));
+    const capped = rules.maxTowers && towers.length >= rules.maxTowers;
+    sh.append(el('h3', null, 'BUILD A TOWER'), el('p', 'sub', capped ? `Tower limit reached (${towers.length}/${rules.maxTowers}). Sell one to build here.`
+      : `You have ◈ ${credits}.` + (rules.maxTowers ? ` Towers: ${towers.length}/${rules.maxTowers}.` : '')));
     const opts = el('div', 'opts');
     for (const id of TOWER_IDS){
-      const T = TOWERS[id], b = btn('opt', null, ()=>build(id)); b.disabled = credits < T.cost; b.dataset.need = T.cost;
-      b.append(towerIcon(id), el('b', null, T.name), el('i', null, '◈ '+T.cost), el('small', null, T.note)); opts.append(b);
+      const T = TOWERS[id], allowed = !rules.only || rules.only.includes(id), b = btn('opt', null, ()=>build(id));
+      b.disabled = !allowed || capped || credits < T.cost; if (allowed && !capped) b.dataset.need = T.cost;
+      b.append(towerIcon(id), el('b', null, T.name), el('i', null, allowed ? '◈ '+T.cost : 'NOT ALLOWED'), el('small', null, T.note)); opts.append(b);
     }
     sh.append(opts);
   } else {
@@ -922,7 +976,8 @@ function openSheet(){
     sh.append(st);
     const row = el('div', 'row');
     const toElite = t.lvl+1 === 3, full = toElite && eliteCount() >= eliteCap();
-    if (N && full) row.append(btn('ghost', `ELITE LIMIT ${eliteCount()}/${eliteCap()}`, ()=>{ sfx('deny'); toast('BUY MORE ELITE SLOTS WITH ★ IN UPGRADES'); }));
+    if (N && rules.noUpgrade) row.append(btn('ghost', 'UPGRADES OFF', ()=>{ sfx('deny'); }));
+    else if (N && full) row.append(btn('ghost', `ELITE LIMIT ${eliteCount()}/${eliteCap()}`, ()=>{ sfx('deny'); toast('BUY MORE ELITE SLOTS WITH ★ IN UPGRADES'); }));
     else if (N){ const u = btn('act gold', toElite ? `ELITE ◈ ${N.up}` : `UPGRADE ◈ ${N.up}`, ()=>upgradeTower(t)); u.disabled = credits < N.up; u.dataset.need = N.up; row.append(u); }
     else row.append(btn('ghost', 'MAX LEVEL', ()=>{}));
     row.append(btn('ghost danger', `SELL +◈ ${refund(t)}`, ()=>sell(t)), btn('ghost', 'CLOSE', closeSheet));
@@ -936,13 +991,14 @@ const eliteCount = () => towers.filter(t => t.lvl >= 3).length;
 function refund(t){ const T = TOWERS[t.type]; let spent = T.cost; for (let k=1;k<=t.lvl;k++) spent += T.lv[k].up; return Math.floor(spent*0.7); }
 function build(id){
   const T = TOWERS[id]; if (!sel || towerAt(sel.x, sel.y)) return;
+  if ((rules.only && !rules.only.includes(id)) || (rules.maxTowers && towers.length >= rules.maxTowers)){ sfx('deny'); return; }
   if (credits < T.cost){ sfx('deny'); return; }
   credits -= T.cost; stat('credSpent', T.cost); stat('built_'+id); towers.push({type:id, lvl:0, x:sel.x, y:sel.y, cd:0, ang:-Math.PI/2, aim:-Math.PI/2, flash:1});
   burst(sel.x+.5, sel.y+.5, T.rgb, 18, 2); fx.push({type:'ring', x:sel.x+.5, y:sel.y+.5, r:.9, t:0, dur:.4, rgb:T.rgb}); sfx('build');
   updateHud(); closeSheet(); saveEndless();
 }
 function upgradeTower(t){
-  const N = TOWERS[t.type].lv[t.lvl+1]; if (!N) return;
+  const N = TOWERS[t.type].lv[t.lvl+1]; if (!N || rules.noUpgrade) return;
   if (t.lvl+1 === 3 && eliteCount() >= eliteCap()){ sfx('deny'); return; }
   if (credits < N.up){ sfx('deny'); return; }
   credits -= N.up; stat('credSpent', N.up); stat('upgrades'); if (t.lvl+1 === 3) stat('elites'); t.lvl++; t.flash = 1; burst(t.x+.5, t.y+.5, '255,207,90', 22, 2.2); fx.push({type:'ring', x:t.x+.5, y:t.y+.5, r:1.1, t:0, dur:.45, rgb:'255,207,90'}); sfx('upgrade');
@@ -975,13 +1031,15 @@ function hidePanels(){ for (const id of PANELS) $(id).hidden = true; }
 function showMenu(){ state = 'menu'; level = null; hidePanels(); $('hud').hidden = true; $('bottom').hidden = true; $('sheet').hidden = true; $('toast').hidden = true; refreshMenu(); $('menu').hidden = false; }
 function openMissions(){ hidePanels(); refreshMenu(); $('missionsPanel').hidden = false; }
 function openEndless(){ hidePanels(); refreshMenu(); $('endlessPanel').hidden = false; }
+// sectors unlock one after another; special missions all open once the first sector is cleared
+function missionOpen(i){ return LEVELS[i].special ? (prog.rates[1] || 0) > 0 : i===0 || (prog.rates[i] || 0) > 0; }
 function refreshMenu(){
   const s = '★ ' + fmtStars(prog.stars);
   $('mStars').textContent = s; $('uStars').textContent = s;
   for (const id of ['soundBtn','pSound']) $(id).textContent = muted ? 'SOUND OFF' : 'SOUND ON';
   for (const id of ['musicBtn','pMusic']) $(id).textContent = musicOn ? 'MUSIC ON' : 'MUSIC OFF';
   const cleared = LEVELS.filter((_,i)=>prog.rates[i+1]).length, rateSum = LEVELS.reduce((a,_,i)=>a+(prog.rates[i+1]||0),0);
-  $('mMissions').textContent = `${cleared}/${LEVELS.length} sectors · ${rateSum}/${LEVELS.length*3} ★ ratings`;
+  $('mMissions').textContent = `${cleared}/${LEVELS.length} cleared · ${rateSum}/${LEVELS.length*3} ★ ratings`;
   const run = prog.endless.run;
   $('mEndless').textContent = run ? `Run saved at wave ${run.wave} · best ${prog.endless.best}` : prog.endless.best ? `Best: wave ${prog.endless.best}` : 'Waves that never stop';
   for (const id of ['missionsBtn','endlessBtn']) $(id).disabled = !authReady;
@@ -989,11 +1047,14 @@ function refreshMenu(){
   // missions list
   const box = $('sectors'); box.textContent = '';
   LEVELS.forEach((L, i) => {
-    const open = i===0 || (prog.rates[i] || 0) > 0, r = prog.rates[i+1] || 0;
-    const b = btn('sector', null, ()=>{ sfx('click'); startMission(i); }); b.disabled = !open;
-    b.append(el('b', null, `${i+1}. ${L.name}`));
+    if (i===0) box.append(el('div', 'msect', 'SECTORS'));
+    if (i===SECTOR_COUNT) box.append(el('div', 'msect', 'SPECIAL MISSIONS'));
+    const open = missionOpen(i), r = prog.rates[i+1] || 0;
+    const b = btn('sector' + (L.special ? ' special' : ''), null, ()=>{ sfx('click'); startMission(i); }); b.disabled = !open;
+    b.append(el('b', null, L.special ? L.name : `${i+1}. ${L.name}`));
     const rate = el('span', 'rate'); rate.innerHTML = [1,2,3].map(k=>k<=r?'★':'<span class="off">★</span>').join(''); b.append(rate);
-    b.append(el('small', null, open ? `${L.waves} waves · ${L.desc}` : `Clear ${LEVELS[i-1].name} to unlock.`));
+    if (L.rule) b.append(el('em', 'rule', L.rule));
+    b.append(el('small', null, open ? `${L.waves} waves · ${L.desc}` : L.special ? `Clear ${LEVELS[0].name} to unlock.` : `Clear ${LEVELS[i-1].name} to unlock.`));
     box.append(b);
   });
   // endless card
