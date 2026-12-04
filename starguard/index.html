@@ -28,7 +28,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--flare);outline-offs
 .hud .btns{display:flex;gap:6px;pointer-events:auto}
 .chip{background:rgba(11,13,31,.6);border:1px solid var(--line);color:var(--muted);border-radius:9px;font:700 12px var(--display);padding:6px 10px;letter-spacing:.06em}
 .chip.on{color:var(--ink);border-color:rgba(110,231,255,.5);box-shadow:0 0 12px rgba(110,231,255,.25)}
-.bottom{position:absolute;left:0;right:0;bottom:0;padding:0 12px max(12px,env(safe-area-inset-bottom,0px));display:flex;justify-content:center;pointer-events:none}
+.bottom{position:absolute;z-index:6;left:0;right:0;bottom:0;transition:bottom .18s ease;padding:0 12px max(12px,env(safe-area-inset-bottom,0px));display:flex;justify-content:center;pointer-events:none}
 .wavebtn{pointer-events:auto;font:700 15px var(--display);letter-spacing:.14em;border:none;border-radius:999px;padding:14px 26px;background:var(--orbit);color:#00262e;box-shadow:0 0 28px rgba(110,231,255,.45);animation:breathe 2.4s ease-in-out infinite}
 .wavebtn:disabled{background:rgba(21,26,58,.85);color:var(--muted);box-shadow:none;cursor:default;animation:none;border:1px solid var(--line)}
 @keyframes breathe{50%{box-shadow:0 0 40px rgba(110,231,255,.7)}}
@@ -381,7 +381,7 @@ function resize(){
   ox = Math.round((W - cs*COLS)/2); oy = Math.round(top + ((H-top-bottom) - cs*ROWS)/2);
   makeBackdrop();
 }
-addEventListener('resize', resize);
+addEventListener('resize', ()=>{ resize(); placeWaveBtn(); });
 const px = gx => ox + gx*cs, py = gy => oy + gy*cs;   // grid units to pixels
 
 // ---------- scenery (drawn like Starhop: deep gradient, twinkling parallax stars, nebulas, distant planets) ----------
@@ -448,7 +448,7 @@ function setupBoard(lv){
   maxLives = BASE_LIVES + 3*prog.upg.hull; lives = maxLives; credits = lv.credits + 30*prog.upg.credits; speed = 1; hurt = 0; stationHit = 0;
 }
 function enterPlay(){
-  state = 'play'; hidePanels(); $('hud').hidden = false; $('bottom').hidden = false; $('sheet').hidden = true;
+  state = 'play'; hidePanels(); $('hud').hidden = false; $('bottom').hidden = false; $('sheet').hidden = true; placeWaveBtn();
   $('speedBtn').textContent = '1×'; $('speedBtn').classList.remove('on');
   updateHud(); sfx('wave'); startMusic();
 }
@@ -488,7 +488,7 @@ function makeWave(n){
 }
 function callWave(){
   if (state!=='play' || waveActive || wave >= level.waves) return;
-  closeSheet(); wave++; waveActive = true; spawnQ = makeWave(wave); waveClock = 0;
+  wave++; waveActive = true; spawnQ = makeWave(wave); waveClock = 0;
   updateHud();
   if (wave%5===0){ sfx('bosswave'); toast(`WAVE ${wave} · BOSS INCOMING`, true); } else { sfx('wave'); toast(`WAVE ${wave}`); }
 }
@@ -771,7 +771,9 @@ function onTap(e){
   if (sel && sel.x===gx && sel.y===gy){ closeSheet(); return; }
   sel = {x:gx, y:gy}; sfx('click'); openSheet();
 }
-function closeSheet(){ sel = null; $('sheet').hidden = true; }
+function closeSheet(){ sel = null; $('sheet').hidden = true; placeWaveBtn(); }
+// with a tower or build panel open, the wave button sits just above it instead of hiding behind it
+function placeWaveBtn(){ const sh = $('sheet'); $('bottom').style.bottom = sh.hidden ? '' : (sh.offsetHeight + 6) + 'px'; }
 function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text!=null) e.textContent = text; return e; }
 function btn(cls, text, fn){ const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; }
 function towerIcon(type, lvl){ const c = document.createElement('canvas'); c.width = c.height = 88; const g = c.getContext('2d'); g.scale(2,2); drawTower(g, type, lvl||0, 22, 22, 46, -Math.PI/4, 0); return c; }
@@ -802,6 +804,7 @@ function openSheet(){
     row.append(btn('ghost danger', `SELL +◈ ${refund(t)}`, ()=>sell(t)), btn('ghost', 'CLOSE', closeSheet));
     sh.append(row);
   }
+  placeWaveBtn();
 }
 function refund(t){ const T = TOWERS[t.type]; let spent = T.cost; for (let k=1;k<=t.lvl;k++) spent += T.lv[k].up; return Math.floor(spent*0.7); }
 function build(id){
