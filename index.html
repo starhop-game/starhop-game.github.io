@@ -124,7 +124,7 @@ try {
   document.getElementById('meName').textContent = name || 'Log in · Sign up';
   document.getElementById('meDot').textContent = name ? name[0].toUpperCase() : '?';
   document.getElementById('me').title = name ? 'Your account' : 'Log in or sign up';
-  document.getElementById('meStars').textContent = '★ ' + stars.toLocaleString('en-US');
+  document.getElementById('meStars').textContent = '★ ' + (pilot ? stars : 0).toLocaleString('en-US');
 } catch(e){}
 }
 showMe();
@@ -133,7 +133,7 @@ addEventListener('storage', e => { if (e.key==='starhopData') showMe(); });
 // Account: Starhop's own account screens (log in, sign up, your pilot, log out, delete) in a pop-up
 const modal = document.getElementById('acctModal'), acctFrame = document.getElementById('acctFrame');
 let lastFocus = null;
-function openAcct(){ lastFocus = document.activeElement; acctFrame.src = 'starhop/?embed=account'; modal.hidden = false; acctFrame.addEventListener('load', ()=>acctFrame.focus(), {once:true}); }
+function openAcct(){ lastFocus = document.activeElement; acctFrame.src = 'starhop/?embed=account&v=' + Date.now();   /* always a fresh copy, never one the browser saved earlier */ modal.hidden = false; acctFrame.addEventListener('load', ()=>acctFrame.focus(), {once:true}); }
 function closeAcct(){ modal.hidden = true; acctFrame.src = 'about:blank'; showMe(); if (lastFocus) lastFocus.focus(); }
 document.getElementById('me').addEventListener('click', openAcct);
 modal.addEventListener('click', e => { if (e.target===modal) closeAcct(); });
