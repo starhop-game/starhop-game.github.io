@@ -743,7 +743,7 @@ function draw(){
   // selection and range
   if (sel){
     const t = towerAt(sel.x, sel.y), r = t ? TOWERS[t.type].lv[t.lvl].range : null;
-    ctx.strokeStyle = 'rgba(255,207,90,.9)'; ctx.lineWidth = 2; ctx.shadowColor = 'rgba(255,207,90,.8)'; ctx.shadowBlur = 10;
+    ctx.strokeStyle = 'rgba(255,207,90,.9)'; ctx.lineWidth = 2; ctx.shadowBlur = 0;
     ctx.beginPath(); ctx.arc(px(sel.x+.5), py(sel.y+.5), cs*.46, 0, Math.PI*2); ctx.stroke(); ctx.shadowBlur = 0;
     if (r){ ctx.fillStyle = 'rgba(110,231,255,.07)'; ctx.strokeStyle = 'rgba(110,231,255,.5)'; ctx.setLineDash([6,6]); ctx.lineDashOffset = -time*12;
       ctx.beginPath(); ctx.arc(px(sel.x+.5), py(sel.y+.5), r*cs, 0, Math.PI*2); ctx.fill(); ctx.stroke(); ctx.setLineDash([]); }
@@ -758,15 +758,15 @@ function draw(){
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
   for (const s of shots){
     for (let i=2;i<s.tr.length;i+=2){ const k = i/s.tr.length; ctx.strokeStyle = `rgba(${s.rgb},${k*.7})`; ctx.lineWidth = 3*k; ctx.beginPath(); ctx.moveTo(px(s.tr[i-2]),py(s.tr[i-1])); ctx.lineTo(px(s.tr[i]),py(s.tr[i+1])); ctx.stroke(); }
-    ctx.fillStyle = '#ffffff'; ctx.shadowColor = `rgb(${s.rgb})`; ctx.shadowBlur = 10; ctx.beginPath(); ctx.arc(px(s.x), py(s.y), 3, 0, Math.PI*2); ctx.fill(); ctx.shadowBlur = 0;
+    ctx.fillStyle = '#ffffff'; ctx.shadowColor = `rgb(${s.rgb})`; ctx.shadowBlur = 4; ctx.beginPath(); ctx.arc(px(s.x), py(s.y), 3, 0, Math.PI*2); ctx.fill(); ctx.shadowBlur = 0;
   }
   for (const f of fx){
     const k = 1 - f.t/f.dur;
-    if (f.type==='beam'){ ctx.strokeStyle = `rgba(${f.rgb},${k})`; ctx.lineWidth = f.w*k+1; ctx.shadowColor = `rgb(${f.rgb})`; ctx.shadowBlur = 12; ctx.beginPath(); ctx.moveTo(px(f.x0), py(f.y0)); ctx.lineTo(px(f.x1), py(f.y1)); ctx.stroke(); ctx.shadowBlur = 0; }
-    else if (f.type==='rail'){ ctx.shadowColor = `rgb(${f.rgb})`; ctx.shadowBlur = 18;
+    if (f.type==='beam'){ ctx.strokeStyle = `rgba(${f.rgb},${k})`; ctx.lineWidth = f.w*k+1; ctx.shadowColor = `rgb(${f.rgb})`; ctx.shadowBlur = 4; ctx.beginPath(); ctx.moveTo(px(f.x0), py(f.y0)); ctx.lineTo(px(f.x1), py(f.y1)); ctx.stroke(); ctx.shadowBlur = 0; }
+    else if (f.type==='rail'){ ctx.shadowColor = `rgb(${f.rgb})`; ctx.shadowBlur = 6;
       ctx.strokeStyle = `rgba(${f.rgb},${k*.9})`; ctx.lineWidth = 7*k+1; ctx.beginPath(); ctx.moveTo(px(f.x0), py(f.y0)); ctx.lineTo(px(f.x1), py(f.y1)); ctx.stroke();
       ctx.strokeStyle = `rgba(255,255,255,${k})`; ctx.lineWidth = 2*k+.5; ctx.stroke(); ctx.shadowBlur = 0; }
-    else if (f.type==='shock'){ const r = f.r*cs*(1-k*k*.9); ctx.strokeStyle = `rgba(${f.rgb},${k*.9})`; ctx.lineWidth = 4*k+1; ctx.shadowColor = `rgb(${f.rgb})`; ctx.shadowBlur = 14;
+    else if (f.type==='shock'){ const r = f.r*cs*(1-k*k*.9); ctx.strokeStyle = `rgba(${f.rgb},${k*.9})`; ctx.lineWidth = 3*k+1; ctx.shadowColor = `rgb(${f.rgb})`; ctx.shadowBlur = 5;
       ctx.beginPath(); ctx.arc(px(f.x), py(f.y), r, 0, Math.PI*2); ctx.stroke(); ctx.shadowBlur = 0;
       const g = ctx.createRadialGradient(px(f.x),py(f.y),0,px(f.x),py(f.y),Math.max(1,r)); g.addColorStop(0,`rgba(${f.rgb},0)`); g.addColorStop(1,`rgba(${f.rgb},${k*.15})`); ctx.fillStyle = g; ctx.fill(); }
     else if (f.type==='ring'){ ctx.strokeStyle = `rgba(${f.rgb},${k*.8})`; ctx.lineWidth = 3*k+.5; ctx.beginPath(); ctx.arc(px(f.x), py(f.y), Math.max(1, f.r*cs*(1-k*.7)), 0, Math.PI*2); ctx.stroke(); }
@@ -790,7 +790,7 @@ function drawLane(){
   lanePath();
   ctx.strokeStyle = 'rgba(110,231,255,.07)'; ctx.lineWidth = cs*.98; ctx.stroke();
   ctx.strokeStyle = 'rgba(11,13,31,.55)'; ctx.lineWidth = cs*.78; ctx.stroke();
-  ctx.save(); ctx.shadowColor = 'rgba(110,231,255,.8)'; ctx.shadowBlur = 8;
+  ctx.save();
   ctx.strokeStyle = `rgba(110,231,255,${.28+.08*Math.sin(time*2)})`; ctx.lineWidth = 1.5; ctx.setLineDash([2, cs*.32]); ctx.lineDashOffset = -time*cs*1.2; ctx.stroke();
   ctx.restore(); ctx.setLineDash([]);
 }
@@ -821,42 +821,52 @@ function drawStation(x, y){
   ctx.fillStyle = 'rgba(11,13,31,.8)'; ctx.fillRect(x-w/2, y+cs*.52, w, 4);
   ctx.fillStyle = k > .5 ? '#5ee0a0' : k > .25 ? '#ffcf5a' : '#ff5d7a'; ctx.fillRect(x-w/2, y+cs*.52, w*k, 4);
 }
+// each tower is a little planet, drawn the way Starhop draws its worlds: a shaded sphere with soft bands,
+// a turret that aims from its surface, one small moon per upgrade level, and a gold ring once it is elite
+const PLANET = {blaster:['#9ef0ff','#1a6f8c'], pulse:['#f7b8ff','#7a2290'], frost:['#f0fbff','#4a86b0'], rail:['#ffe08a','#9a5c08']};
 function drawTower(c, type, lvl, x, y, s, ang, flash){
-  const T = TOWERS[type];
+  const T = TOWERS[type], [hi, lo] = PLANET[type], r = s*.32, tm = time || 0, a = ang==null ? -Math.PI/2 : ang;
   c.save(); c.translate(x, y);
-  // star-shaped base plate with a round core
-  const spin = (type.length*1.3) + (time||0)*.15;
-  c.shadowColor = T.col; c.shadowBlur = 12 + (flash||0)*14;
-  const base = c.createRadialGradient(0,0,s*.05,0,0,s*.46); base.addColorStop(0,'#2a3270'); base.addColorStop(1,'#0e1230');
-  c.fillStyle = base; c.beginPath();
-  for (let k=0;k<10;k++){ const q = k/10*Math.PI*2 - Math.PI/2 + spin, rr = k%2 ? s*.24 : s*.46; c.lineTo(Math.cos(q)*rr, Math.sin(q)*rr); }
-  c.closePath(); c.fill(); c.shadowBlur = 0; c.strokeStyle = T.col; c.lineWidth = 1.4; c.globalAlpha = .9; c.stroke();
-  c.globalAlpha = .35; c.beginPath(); c.arc(0,0,s*.2,0,Math.PI*2); c.stroke(); c.globalAlpha = 1;
-  // two little twinkles orbiting the tower
-  for (let k=0;k<2;k++){ const q = (time||0)*(.8+k*.5) + k*3 + x*.01, tw = .5+.5*Math.sin((time||0)*3 + k*2 + y*.05);
-    const sx = Math.cos(q)*s*.42, sy = Math.sin(q)*s*.42, l = s*.05*(.6+tw);
-    c.strokeStyle = `rgba(255,255,255,${.35+tw*.5})`; c.lineWidth = 1; c.beginPath(); c.moveTo(sx-l,sy); c.lineTo(sx+l,sy); c.moveTo(sx,sy-l); c.lineTo(sx,sy+l); c.stroke(); }
-  c.rotate(ang==null ? -Math.PI/2 : ang);
-  c.fillStyle = T.col; c.shadowColor = T.col; c.shadowBlur = 6 + (flash||0)*10;
-  if (type==='blaster'){ c.fillRect(s*.02,-s*.07,s*.34,s*.05); c.fillRect(s*.02,s*.02,s*.34,s*.05); c.beginPath(); c.arc(0,0,s*.15,0,Math.PI*2); c.fill();
-    if (flash>.5){ c.fillStyle='#fff'; c.beginPath(); c.arc(s*.38,0,s*.07*flash,0,Math.PI*2); c.fill(); } }
-  else if (type==='pulse'){ c.strokeStyle = T.col; c.lineWidth = 2; for (let k=0;k<3;k++){ c.globalAlpha = .9-k*.25; c.beginPath(); c.arc(0,0,s*(.09+k*.075)*(1+(flash||0)*.25),0,Math.PI*2); c.stroke(); } c.globalAlpha=1; c.beginPath(); c.arc(0,0,s*.07,0,Math.PI*2); c.fill(); }
-  else if (type==='frost'){ c.rotate(-(ang||0) + time*.8); for (let k=0;k<6;k++){ c.save(); c.rotate(k*Math.PI/3); c.fillRect(-s*.022,0,s*.044,s*.22); c.fillRect(-s*.07,s*.12,s*.14,s*.03); c.restore(); } c.beginPath(); c.arc(0,0,s*.06,0,Math.PI*2); c.fill(); }
-  else { c.fillRect(-s*.06,-s*.045,s*.5,s*.09); c.fillRect(-s*.14,-s*.13,s*.2,s*.26); c.fillStyle = '#fff'; c.globalAlpha = .4+(flash||0)*.6; c.fillRect(s*.3,-s*.02,s*.16,s*.04); c.globalAlpha = 1; }
+  // soft shadow under the planet
+  c.fillStyle = 'rgba(0,0,0,.28)'; c.beginPath(); c.ellipse(r*.15, r*.25, r*1.05, r*1.0, 0, 0, Math.PI*2); c.fill();
+  // elite: a tilted gold ring, back half first
+  if (lvl>=3){ c.strokeStyle = 'rgba(255,207,90,.85)'; c.lineWidth = 2.2; c.beginPath(); c.ellipse(0,0,r*1.75,r*.55,-.35,Math.PI,Math.PI*2); c.stroke(); }
+  // turret, sticking out of the surface toward the target
+  c.save(); c.rotate(a); c.fillStyle = '#d9def7'; c.strokeStyle = 'rgba(11,13,31,.6)'; c.lineWidth = 1;
+  if (type==='blaster'){ c.fillRect(r*.5,-r*.32,r*.95,r*.22); c.fillRect(r*.5,r*.1,r*.95,r*.22); }
+  else if (type==='rail'){ c.fillRect(r*.4,-r*.16,r*1.45,r*.32); c.fillStyle = T.col; c.fillRect(r*1.35,-r*.1,r*.5,r*.2); }
+  else if (type==='frost'){ c.fillRect(r*.5,-r*.14,r*.85,r*.28); c.fillStyle = T.col; c.beginPath(); c.arc(r*1.4,0,r*.2,0,Math.PI*2); c.fill(); }
+  else { c.beginPath(); c.moveTo(r*.6,-r*.35); c.lineTo(r*1.25,-r*.55); c.lineTo(r*1.25,r*.55); c.lineTo(r*.6,r*.35); c.closePath(); c.fill(); }
+  if (flash>.5 && type!=='pulse'){ c.fillStyle = `rgba(255,255,255,${flash})`; c.beginPath(); c.arc(type==='rail'?r*1.9:r*1.5, 0, r*.22*flash, 0, Math.PI*2); c.fill(); }
   c.restore();
-  if (lvl>=3){ c.save(); c.translate(x, y); c.rotate(time*.9); c.strokeStyle = 'rgba(255,207,90,.9)'; c.lineWidth = 2; c.shadowColor = '#ffcf5a'; c.shadowBlur = 12;
-    for (let k=0;k<3;k++){ c.beginPath(); c.arc(0,0,s*.47,k*2.094,k*2.094+1.4); c.stroke(); } c.restore();
+  // the planet
+  const g = c.createRadialGradient(-r*.35,-r*.4,r*.08,0,0,r); g.addColorStop(0,hi); g.addColorStop(1,lo);
+  c.fillStyle = g; c.beginPath(); c.arc(0,0,r,0,Math.PI*2); c.fill();
+  c.save(); c.beginPath(); c.arc(0,0,r,0,Math.PI*2); c.clip();
+  c.fillStyle = 'rgba(255,255,255,.10)'; c.fillRect(-r, -r*.35, r*2, r*.18); c.fillRect(-r, r*.15, r*2, r*.12);
+  if (type==='frost'){ c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.ellipse(0,-r*.95,r*.8,r*.35,0,0,Math.PI*2); c.fill(); }
+  c.fillStyle = 'rgba(0,0,0,.22)'; c.beginPath(); c.arc(r*.35,r*.35,r*1.05,0,Math.PI*2); c.arc(-r*.2,-r*.2,r*1.1,0,Math.PI*2,true); c.fill();
+  c.restore();
+  // pulse planets wear a ring that swells when they fire
+  if (type==='pulse'){ c.strokeStyle = `rgba(233,190,255,${.55+(flash||0)*.4})`; c.lineWidth = 1.6; c.beginPath(); c.ellipse(0,0,r*(1.55+(flash||0)*.3),r*.45,-.35,0,Math.PI*2); c.stroke(); }
+  // elite ring, front half over the planet
+  if (lvl>=3){ c.strokeStyle = 'rgba(255,207,90,.95)'; c.lineWidth = 2.2; c.beginPath(); c.ellipse(0,0,r*1.75,r*.55,-.35,0,Math.PI); c.stroke(); }
+  // moons: one per upgrade level
+  for (let k=0;k<Math.min(lvl,3);k++){
+    const q = tm*(1.1 - k*.2) + k*2.1 + x*.013, mx = Math.cos(q)*r*1.45, my = Math.sin(q)*r*.6 - r*.05;
+    const mg = c.createRadialGradient(mx-1, my-1, .3, mx, my, 3); mg.addColorStop(0,'#fff6d6'); mg.addColorStop(1,'#c9a04a');
+    c.fillStyle = mg; c.beginPath(); c.arc(mx, my, 2.6, 0, Math.PI*2); c.fill();
   }
-  if (lvl>0){ c.fillStyle = '#ffcf5a'; c.shadowColor = '#ffcf5a'; c.shadowBlur = 6; for (let k=0;k<lvl;k++){ c.beginPath(); c.arc(x - (lvl-1)*4 + k*8, y + s*.4 + 3, 2.4, 0, Math.PI*2); c.fill(); } c.shadowBlur = 0; }
+  c.restore();
 }
 function drawEnemy(en){
   const e = ENEMIES[en.type], p = posAt(en.d), x = px(p.x), y = py(p.y) + Math.sin(time*5+en.ph)*1.5, r = e.r*cs*Math.min(1, .2 + (en.d-startD)*1.6);
   const ahead = posAt(Math.min(endD, en.d+.05)), dir = Math.atan2(ahead.y-p.y, ahead.x-p.x);
   ctx.save(); ctx.translate(x, y);
   // aura
-  const g = ctx.createRadialGradient(0,0,0,0,0,r*2); g.addColorStop(0,`rgba(${e.rgb},.35)`); g.addColorStop(1,`rgba(${e.rgb},0)`); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0,0,r*2,0,Math.PI*2); ctx.fill();
+  const g = ctx.createRadialGradient(0,0,0,0,0,r*2); g.addColorStop(0,`rgba(${e.rgb},.14)`); g.addColorStop(1,`rgba(${e.rgb},0)`); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0,0,r*2,0,Math.PI*2); ctx.fill();
   const body = ctx.createRadialGradient(-r*.3,-r*.3,r*.1,0,0,r*1.1); body.addColorStop(0, en.hit>0 ? '#ffffff' : e.hi); body.addColorStop(1, en.hit>0 ? '#ffffff' : e.col);
-  ctx.fillStyle = body; ctx.shadowColor = e.col; ctx.shadowBlur = 10;
+  ctx.fillStyle = body; ctx.shadowColor = e.col; ctx.shadowBlur = 3;
   if (en.type==='drone'){ ctx.rotate(dir); ctx.beginPath(); ctx.moveTo(r,0); ctx.lineTo(-r*.8,-r*.85); ctx.lineTo(-r*.35,0); ctx.lineTo(-r*.8,r*.85); ctx.closePath(); ctx.fill(); }
   else if (en.type==='runner'){ ctx.rotate(dir); ctx.beginPath(); ctx.moveTo(r*1.2,0); ctx.lineTo(0,-r*.6); ctx.lineTo(-r*.9,0); ctx.lineTo(0,r*.6); ctx.closePath(); ctx.fill(); }
   else if (en.type==='tank'){ ctx.rotate(time*.6+en.ph); ctx.beginPath(); for (let k=0;k<6;k++){ const q = k/6*Math.PI*2; ctx.lineTo(Math.cos(q)*r, Math.sin(q)*r); } ctx.closePath(); ctx.fill();
