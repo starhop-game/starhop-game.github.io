@@ -172,6 +172,13 @@ const sgArt = document.getElementById('sgArt'), gc = sgArt.getContext('2d');
 function artSize(){ for (const c of [art, sgArt]){ const r = c.getBoundingClientRect(); c.width = r.width*DPR; c.height = r.height*DPR; } }
 addEventListener('resize', artSize); artSize();
 
+function bandPlanet(c, x, y, r, a, b, tt){
+  const g = c.createRadialGradient(x-r*.4, y-r*.4, r*.2, x, y, r); g.addColorStop(0,a); g.addColorStop(1,b);
+  c.fillStyle = g; c.beginPath(); c.arc(x,y,r,0,Math.PI*2); c.fill();
+  c.save(); c.beginPath(); c.arc(x,y,r,0,Math.PI*2); c.clip(); c.fillStyle = 'rgba(255,255,255,.12)';
+  for (let i=-1;i<=1;i++) c.fillRect(x-r, y + i*r*.45 + Math.sin(tt*.6+i)*2, r*2, r*.12);
+  c.restore();
+}
 function planet(c, x, y, r, a, b){
   const g = c.createRadialGradient(x-r*.35, y-r*.35, r*.1, x, y, r); g.addColorStop(0,a); g.addColorStop(1,b);
   c.fillStyle = g; c.beginPath(); c.arc(x,y,r,0,Math.PI*2); c.fill();
@@ -188,46 +195,95 @@ function frame(now){
     sc.fillStyle = `rgba(233,236,255,${(0.35+0.35*Math.sin(t*1.5+d.tw))*d.z})`;
     sc.fillRect(d.x*SW, y, d.z*1.8, d.z*1.8);
   }
-  // card art
+  // card art: Starhop's look (banded planets, orbit rings, collapse timer, the dart ship, a ★ to catch)
   const w = art.width/DPR, h = art.height/DPR;
   ac.setTransform(DPR,0,0,DPR,0,0); ac.clearRect(0,0,w,h);
-  const px = w*0.38, py = h*0.62, R = 44;
-  ac.strokeStyle='rgba(143,151,201,.25)'; ac.setLineDash([3,6]); ac.beginPath(); ac.arc(w*0.72, h*0.28, 34, 0, Math.PI*2); ac.stroke(); ac.setLineDash([]);
-  planet(ac, w*0.72, h*0.28, 16, '#f7a8ff', '#8a2a9e');
-  ac.strokeStyle='rgba(110,231,255,.45)'; ac.lineWidth=1.5; ac.beginPath(); ac.arc(px, py, R, 0, Math.PI*2); ac.stroke();
-  planet(ac, px, py, 22, '#7fe3ff', '#1a6f8c');
-  const a = t*1.6, sx = px + Math.cos(a)*R, sy = py + Math.sin(a)*R;
-  ac.save(); ac.translate(sx, sy); ac.rotate(a + Math.PI/2);
-  ac.fillStyle='rgba(110,231,255,.25)'; ac.beginPath(); ac.arc(0,0,9,0,Math.PI*2); ac.fill();
-  ac.fillStyle='#e9ecff'; ac.beginPath(); ac.moveTo(7,0); ac.lineTo(-5,-5); ac.lineTo(-2,0); ac.lineTo(-5,5); ac.closePath(); ac.fill();
+  for (let i=0;i<26;i++){ const sx2 = (i*73.7 % w), sy2 = (i*41.3 % h); ac.fillStyle = `rgba(233,236,255,${.2+.3*Math.sin(t*1.5+i)})`; ac.fillRect(sx2, sy2, 1.2, 1.2); }
+  const px = w*0.34, py = h*0.62, R = 42, pr = 19;
+  // the next world: dashed ring, banded planet with a ring, a star on the way
+  const qx = w*0.74, qy = h*0.3, qr = 14;
+  ac.strokeStyle='rgba(143,151,201,.28)'; ac.lineWidth = 1.5; ac.setLineDash([4,7]); ac.beginPath(); ac.arc(qx, qy, 32, 0, Math.PI*2); ac.stroke(); ac.setLineDash([]);
+  bandPlanet(ac, qx, qy, qr, '#f7a8ff', '#8a2a9e', t);
+  ac.strokeStyle='rgba(233,236,255,.35)'; ac.lineWidth = 2; ac.beginPath(); ac.ellipse(qx, qy, qr*1.6, qr*.45, -.35, 0, Math.PI*2); ac.stroke();
+  const stx = (px+qx)/2 + 8, sty = (py+qy)/2 - 4;
+  ac.fillStyle = 'rgba(11,13,31,.6)'; ac.beginPath(); ac.arc(stx, sty, 9, 0, Math.PI*2); ac.fill();
+  ac.fillStyle = '#ffcf5a'; ac.beginPath(); for (let k=0;k<10;k++){ const q = k/10*Math.PI*2 - Math.PI/2 + t*.8, rr = k%2 ? 2.6 : 6; ac.lineTo(stx+Math.cos(q)*rr, sty+Math.sin(q)*rr); } ac.closePath(); ac.fill();
+  // the world you orbit: solid ring, collapse timer, banded planet
+  ac.strokeStyle='rgba(110,231,255,.55)'; ac.lineWidth = 1.5; ac.beginPath(); ac.arc(px, py, R, 0, Math.PI*2); ac.stroke();
+  const left = 1 - ((t*.25) % 1);
+  ac.strokeStyle = left < .3 ? '#ff5d7a' : 'rgba(255,207,90,.85)'; ac.lineWidth = 3; ac.lineCap = 'round';
+  ac.beginPath(); ac.arc(px, py, pr+8, -Math.PI/2, -Math.PI/2 + left*Math.PI*2); ac.stroke(); ac.lineCap = 'butt';
+  bandPlanet(ac, px, py, pr, '#7fe3ff', '#1a6f8c', t);
+  // the ship on its orbit, with its aiming line
+  const a = t*1.6, sx = px + Math.cos(a)*R, sy = py + Math.sin(a)*R, dx = -Math.sin(a), dy = Math.cos(a);
+  const grd = ac.createLinearGradient(sx, sy, sx+dx*60, sy+dy*60); grd.addColorStop(0,'rgba(233,236,255,.5)'); grd.addColorStop(1,'rgba(233,236,255,0)');
+  ac.strokeStyle = grd; ac.lineWidth = 1.5; ac.setLineDash([3,5]); ac.beginPath(); ac.moveTo(sx, sy); ac.lineTo(sx+dx*60, sy+dy*60); ac.stroke(); ac.setLineDash([]);
+  ac.save(); ac.translate(sx, sy); ac.rotate(Math.atan2(dy, dx));
+  ac.fillStyle='rgba(110,231,255,.25)'; ac.beginPath(); ac.arc(0,0,11,0,Math.PI*2); ac.fill();
+  ac.fillStyle='#e9ecff'; ac.beginPath(); ac.moveTo(9,0); ac.lineTo(-6,-6); ac.lineTo(-3,0); ac.lineTo(-6,6); ac.closePath(); ac.fill();
   ac.restore();
   drawGuard();
   requestAnimationFrame(frame);
 }
 // Starguard preview: drones walking a lane, a tower firing at them, the station at the end
+// Starguard card: the stardust lane, the wormhole, planet towers, drones and the station planet
+const DUST = Array.from({length:40}, () => ({o:Math.random(), side:(Math.random()-.5)*16, sp:.04+Math.random()*.05, tw:Math.random()*6}));
+function guardTower(c, x, y, r, hi, lo, ang, kind, ranks){
+  c.save(); c.translate(x, y);
+  c.fillStyle = 'rgba(0,0,0,.28)'; c.beginPath(); c.ellipse(r*.15, r*.25, r*1.05, r, 0, 0, Math.PI*2); c.fill();
+  c.save(); c.rotate(ang); c.fillStyle = '#d9def7';
+  if (kind==='blaster'){ c.fillRect(r*.5,-r*.32,r*.95,r*.22); c.fillRect(r*.5,r*.1,r*.95,r*.22); }
+  else { c.beginPath(); c.moveTo(r*.6,-r*.35); c.lineTo(r*1.25,-r*.55); c.lineTo(r*1.25,r*.55); c.lineTo(r*.6,r*.35); c.closePath(); c.fill(); }
+  c.restore();
+  const g = c.createRadialGradient(-r*.35,-r*.4,r*.08,0,0,r); g.addColorStop(0,hi); g.addColorStop(1,lo);
+  c.fillStyle = g; c.beginPath(); c.arc(0,0,r,0,Math.PI*2); c.fill();
+  c.save(); c.beginPath(); c.arc(0,0,r,0,Math.PI*2); c.clip(); c.fillStyle = 'rgba(255,255,255,.10)'; c.fillRect(-r,-r*.35,r*2,r*.18); c.fillRect(-r,r*.15,r*2,r*.12);
+  c.fillStyle = 'rgba(0,0,0,.22)'; c.beginPath(); c.arc(r*.35,r*.35,r*1.05,0,Math.PI*2); c.arc(-r*.2,-r*.2,r*1.1,0,Math.PI*2,true); c.fill(); c.restore();
+  if (kind==='pulse'){ c.strokeStyle = 'rgba(233,190,255,.6)'; c.lineWidth = 1.6; c.beginPath(); c.ellipse(0,0,r*1.55,r*.45,-.35,0,Math.PI*2); c.stroke(); }
+  c.lineCap = 'round'; c.lineJoin = 'round'; c.lineWidth = 1.8; c.strokeStyle = '#e9ecff';
+  for (let k=0;k<ranks;k++){ const yy = r*.62 - (ranks-1)*r*.18 + k*r*.18, cw = r*.3; c.beginPath(); c.moveTo(-cw, yy+cw*.55); c.lineTo(0, yy); c.lineTo(cw, yy+cw*.55); c.stroke(); }
+  c.restore();
+}
 function drawGuard(){
   const w = sgArt.width/DPR, h = sgArt.height/DPR;
   gc.setTransform(DPR,0,0,DPR,0,0); gc.clearRect(0,0,w,h);
-  const lane = [[-10,h*.3],[w*.55,h*.3],[w*.55,h*.72],[w+10,h*.72]];
-  gc.lineCap='round'; gc.lineJoin='round';
-  gc.strokeStyle='rgba(110,231,255,.12)'; gc.lineWidth=26; gc.beginPath(); lane.forEach(([x,y],i)=>i?gc.lineTo(x,y):gc.moveTo(x,y)); gc.stroke();
-  gc.strokeStyle='rgba(110,231,255,.3)'; gc.lineWidth=1.5; gc.setLineDash([5,8]); gc.lineDashOffset=-t*20; gc.stroke(); gc.setLineDash([]);
-  const L1 = w*.55+10, L2 = h*.42, L3 = w*.45+10, total = L1+L2+L3;
-  const at = d => d<L1 ? [-10+d, h*.3] : d<L1+L2 ? [w*.55, h*.3+(d-L1)] : [w*.55+(d-L1-L2), h*.72];
-  const tx = w*.3, ty = h*.66;
-  let target = null;
-  for (let k=0;k<4;k++){
-    const d = ((t*38 + k*total/4) % total), [x,y] = at(d);
-    gc.fillStyle = '#ff8a65'; gc.save(); gc.translate(x,y); gc.rotate(t*2+k); gc.beginPath();
-    for (let q=0;q<3;q++) gc.lineTo(Math.cos(q/3*Math.PI*2)*7, Math.sin(q/3*Math.PI*2)*7); gc.closePath(); gc.fill(); gc.restore();
-    if (!target && Math.hypot(x-tx,y-ty) < 80) target = [x,y];
-  }
-  if (target && (t*3 % 1) < .35){ gc.strokeStyle='rgba(110,231,255,.9)'; gc.lineWidth=2; gc.beginPath(); gc.moveTo(tx,ty); gc.lineTo(target[0],target[1]); gc.stroke(); }
-  gc.fillStyle='rgba(11,13,31,.9)'; gc.strokeStyle='#6ee7ff'; gc.lineWidth=2; gc.beginPath(); gc.arc(tx,ty,13,0,Math.PI*2); gc.fill(); gc.stroke();
-  gc.fillStyle='#6ee7ff'; gc.beginPath(); gc.arc(tx,ty,5,0,Math.PI*2); gc.fill();
-  const sx = w*.86, sy = h*.72;
-  gc.fillStyle='rgba(94,224,160,.15)'; gc.beginPath(); gc.arc(sx,sy,18,0,Math.PI*2); gc.fill();
-  gc.strokeStyle='#5ee0a0'; gc.lineWidth=2; gc.beginPath(); gc.moveTo(sx,sy-13); gc.lineTo(sx+11,sy-7); gc.lineTo(sx+11,sy+2); gc.quadraticCurveTo(sx+10,sy+10,sx,sy+14); gc.quadraticCurveTo(sx-10,sy+10,sx-11,sy+2); gc.lineTo(sx-11,sy-7); gc.closePath(); gc.stroke();
+  for (let i=0;i<22;i++){ const sx2 = (i*61.3 % w), sy2 = (i*37.9 % h); gc.fillStyle = `rgba(233,236,255,${.2+.3*Math.sin(t*1.3+i)})`; gc.fillRect(sx2, sy2, 1.2, 1.2); }
+  const pts = [[w*.1,h*.3],[w*.58,h*.3],[w*.58,h*.72],[w*.86,h*.72]];
+  const lens = [pts[1][0]-pts[0][0], pts[2][1]-pts[1][1], pts[3][0]-pts[2][0]], total = lens[0]+lens[1]+lens[2];
+  const at = d => { d = Math.max(0, Math.min(total, d)); if (d < lens[0]) return [pts[0][0]+d, pts[0][1], 1, 0]; if (d < lens[0]+lens[1]) return [pts[1][0], pts[1][1]+(d-lens[0]), 0, 1]; return [pts[2][0]+(d-lens[0]-lens[1]), pts[2][1], 1, 0]; };
+  // the lane: a dark nebula band with stardust drifting toward the station
+  gc.lineCap = 'round'; gc.lineJoin = 'round';
+  const lane = () => { gc.beginPath(); pts.forEach(([x,y],i)=>i?gc.lineTo(x,y):gc.moveTo(x,y)); };
+  lane(); gc.strokeStyle = 'rgba(120,90,220,.10)'; gc.lineWidth = 30; gc.stroke();
+  gc.strokeStyle = 'rgba(9,8,28,.78)'; gc.lineWidth = 25; gc.stroke();
+  gc.strokeStyle = 'rgba(70,50,150,.22)'; gc.lineWidth = 14; gc.stroke();
+  for (const d of DUST){ const [x,y,dx,dy] = at(((d.o + t*d.sp) % 1)*total); gc.fillStyle = `rgba(220,230,255,${.25+.5*(.5+.5*Math.sin(t*2.2+d.tw))})`; gc.fillRect(x - dy*d.side/2, y + dx*d.side/2, 1, 1); }
+  // wormhole
+  gc.save(); gc.translate(pts[0][0], pts[0][1]); gc.globalCompositeOperation = 'lighter';
+  const wg = gc.createRadialGradient(0,0,0,0,0,17); wg.addColorStop(0,'rgba(255,93,122,.55)'); wg.addColorStop(.5,'rgba(192,132,252,.22)'); wg.addColorStop(1,'rgba(255,93,122,0)'); gc.fillStyle = wg; gc.beginPath(); gc.arc(0,0,17,0,Math.PI*2); gc.fill();
+  for (let k=0;k<3;k++){ gc.rotate(t*(1.4+k*.6)); gc.strokeStyle = `rgba(${k%2?'192,132,252':'255,93,122'},.8)`; gc.lineWidth = 1.6; gc.beginPath(); gc.arc(0,0,4+k*2.4,0,Math.PI*1.3); gc.stroke(); }
+  gc.restore();
+  // drones flying the lane
+  const drones = [];
+  for (let k=0;k<4;k++){ const d = ((t*28 + k*total/4) % total), [x,y,dx,dy] = at(d), s = Math.min(1, .2 + d/14);
+    drones.push([x,y]);
+    gc.save(); gc.translate(x, y); gc.rotate(Math.atan2(dy, dx)); gc.scale(s, s);
+    const dg = gc.createRadialGradient(-2,-2,.5,0,0,8); dg.addColorStop(0,'#ffd0b8'); dg.addColorStop(1,'#ff8a65'); gc.fillStyle = dg;
+    gc.beginPath(); gc.moveTo(7,0); gc.lineTo(-5.6,-6); gc.lineTo(-2.4,0); gc.lineTo(-5.6,6); gc.closePath(); gc.fill(); gc.restore(); }
+  // towers: a teal blaster planet firing, a purple pulse planet
+  const bx = w*.36, by = h*.6, target = drones.reduce((b,p)=>Math.hypot(p[0]-bx,p[1]-by) < Math.hypot(b[0]-bx,b[1]-by) ? p : b, drones[0]);
+  const ang = Math.atan2(target[1]-by, target[0]-bx);
+  if (Math.hypot(target[0]-bx, target[1]-by) < 90 && (t*3 % 1) < .3){
+    const f = (t*3 % 1)/.3, x0 = bx + Math.cos(ang)*16, y0 = by + Math.sin(ang)*16;
+    gc.fillStyle = '#ffffff'; gc.beginPath(); gc.arc(x0 + (target[0]-x0)*f, y0 + (target[1]-y0)*f, 2.4, 0, Math.PI*2); gc.fill(); }
+  guardTower(gc, bx, by, 11, '#9ef0ff', '#1a6f8c', ang, 'blaster', 2);
+  guardTower(gc, w*.76, h*.42, 10, '#f7b8ff', '#7a2290', Math.atan2(h*.72-h*.42, w*.7-w*.76), 'pulse', 1);
+  // the station: a green planet with an orbiting light, under a soft shield
+  const sx = pts[3][0], sy = pts[3][1];
+  const sg = gc.createRadialGradient(sx,sy,6,sx,sy,18); sg.addColorStop(0,'rgba(94,224,160,0)'); sg.addColorStop(1,'rgba(94,224,160,.18)'); gc.fillStyle = sg; gc.beginPath(); gc.arc(sx,sy,18,0,Math.PI*2); gc.fill();
+  const pg = gc.createRadialGradient(sx-3.5,sy-4,1,sx,sy,10); pg.addColorStop(0,'#8ff5c4'); pg.addColorStop(1,'#0e5a3a'); gc.fillStyle = pg; gc.beginPath(); gc.arc(sx,sy,10,0,Math.PI*2); gc.fill();
+  gc.strokeStyle = 'rgba(233,236,255,.55)'; gc.lineWidth = 1.3; gc.beginPath(); gc.ellipse(sx,sy,16,4.5,-.4,0,Math.PI*2); gc.stroke();
+  const oa = t*1.3, ox = Math.cos(oa)*16, oy = Math.sin(oa)*4.5; gc.fillStyle = '#ffcf5a'; gc.beginPath(); gc.arc(sx + ox*Math.cos(-.4) - oy*Math.sin(-.4), sy + ox*Math.sin(-.4) + oy*Math.cos(-.4), 2, 0, Math.PI*2); gc.fill();
 }
 requestAnimationFrame(frame);
 })();
