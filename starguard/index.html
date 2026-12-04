@@ -220,6 +220,9 @@ const UPGRADES = [
   {id:'elite',   name:'ELITE SLOTS',     desc:'+1 tower that can reach level 4.',    costs:[30,50,75,105,140,180,225,275,330,390,455,525]},
 ];
 const BASE_LIVES = 20;
+const KILL_STARS = {drone:0.25, runner:0.5, tank:1, boss:5};   // endless: stars per kill
+const r2 = n => Math.round(n*100)/100;
+const fmtStars = n => r2(n).toLocaleString('en-US', {maximumFractionDigits:2});
 
 // ---------- progress (this device; also the cloud for logged-in pilots) ----------
 const KEY = 'starguardData';
@@ -238,7 +241,7 @@ function cleanRun(r){
 }
 function clean(o){
   const b = blank(); o = o || {};
-  b.stars = Math.max(0, Math.floor(+o.stars || 0));
+  b.stars = Math.max(0, Math.round((+o.stars || 0)*100)/100);   // stars can be fractions (kills give ¼ or ½)
   for (let i=1;i<=LEVELS.length;i++){ const r = Math.floor(+(o.rates && o.rates[i]) || 0); if (r>0) b.rates[i] = Math.min(3, r); }
   for (const u of UPGRADES) b.upg[u.id] = Math.min(u.costs.length, Math.max(0, Math.floor(+(o.upg && o.upg[u.id]) || 0)));
   const e = o.endless || {};
@@ -628,10 +631,11 @@ function update(dt){
     en.dead = true; const e = ENEMIES[en.type]; credits += e.rew; stat('credEarned', e.rew); stat('kill_'+en.type); if (en.src) stat('kb_'+en.src); waveKills++;
     const p = posAt(en.d);
     pops.push({x:p.x, y:p.y-.2, t:0, text:'+'+e.rew, col:'255,207,90'});
-    // endless only: kills earn stars too (bosses 5, tanks 1, and 1 for every 5 drones or runners)
+    // endless only: every kill earns stars, more for tougher enemies
     if (mode==='endless'){
-      const gain = en.type==='boss' ? 5 : en.type==='tank' ? 1 : (++kills % 5 === 0 ? 1 : 0);
-      if (gain){ prog.stars += gain; runStars += gain; waveStars += gain; stat('starsEarned', gain); pops.push({x:p.x, y:p.y-.55, t:0, text:`+${gain} ★`, col:'255,226,138'}); starBump(); }
+      const gain = KILL_STARS[en.type] || 0;
+      prog.stars = r2(prog.stars + gain); runStars = r2(runStars + gain); waveStars = r2(waveStars + gain); stat('starsEarned', gain);
+      pops.push({x:p.x, y:p.y-.55, t:0, text:`+${fmtStars(gain)} ★`, col:'255,226,138'}); starBump();
     }
     if (en.type==='boss'){ burst(p.x, p.y, e.rgb, 60, 4); burst(p.x, p.y, '255,207,90', 30, 3); fx.push({type:'ring', x:p.x, y:p.y, r:2.4, t:0, dur:.7, rgb:'255,207,90'}); shakeT = .4; sfx('boom'); toast('BOSS DOWN'); }
     else { burst(p.x, p.y, e.rgb, en.type==='tank' ? 22 : 12, 2.2); fx.push({type:'ring', x:p.x, y:p.y, r:.7, t:0, dur:.3, rgb:e.rgb}); sfx(en.type==='tank' ? 'tank' : 'pop'); }
@@ -669,7 +673,7 @@ function endlessBreach(){
   persist();
   $('oTitle').textContent = 'STATION BREACHED'; $('oTitle').className = 'title2 lose'; $('oRate').textContent = '';
   $('oText').textContent = run ? `Wave ${wave} broke through. Your run is safe: try wave ${wave} again. You keep all your towers, credits and stars, with half your lives restored.` : `Wave ${wave} broke through.`;
-  $('oStars').textContent = `★ ${prog.stars.toLocaleString('en-US')}`;
+  $('oStars').textContent = `★ ${fmtStars(prog.stars)}`;
   const row = $('oRow'); row.textContent = '';
   const b = (cls, t, fn) => { const e = document.createElement('button'); e.type='button'; e.className=cls; e.textContent=t; e.addEventListener('click', ()=>{ sfx('click'); fn(); }); row.append(e); };
   if (run) b('act', `RETRY WAVE ${run.wave+1}`, ()=>startEndless(true, true));
@@ -923,7 +927,7 @@ function sell(t){
 
 // ---------- UI ----------
 function updateHud(){
-  $('hLives').textContent = lives; $('hCred').textContent = credits; $('hStars').textContent = prog.stars.toLocaleString('en-US');
+  $('hLives').textContent = lives; $('hCred').textContent = credits; $('hStars').textContent = fmtStars(prog.stars);
   $('hWave').textContent = mode==='endless' ? `WAVE ${wave} · BEST ${prog.endless.best}` : `WAVE ${wave}/${level ? level.waves : 0}`;
   const wb = $('waveBtn');
   if (waveActive){ wb.disabled = true; wb.textContent = `WAVE ${wave} · ${enemies.length + spawnQ.length} LEFT`; }
@@ -936,7 +940,7 @@ function showMenu(){ state = 'menu'; level = null; hidePanels(); $('hud').hidden
 function openMissions(){ hidePanels(); refreshMenu(); $('missionsPanel').hidden = false; }
 function openEndless(){ hidePanels(); refreshMenu(); $('endlessPanel').hidden = false; }
 function refreshMenu(){
-  const s = '★ ' + prog.stars.toLocaleString('en-US');
+  const s = '★ ' + fmtStars(prog.stars);
   $('mStars').textContent = s; $('uStars').textContent = s;
   for (const id of ['soundBtn','pSound']) $(id).textContent = muted ? 'SOUND OFF' : 'SOUND ON';
   for (const id of ['musicBtn','pMusic']) $(id).textContent = musicOn ? 'MUSIC ON' : 'MUSIC OFF';
@@ -989,7 +993,7 @@ function renderStats(){
   section('OVERVIEW', tiles([
     ['Total damage', fmt(totalDmg)], ['Enemies destroyed', fmt(totalKills)],
     ['Waves cleared', fmt(g('waves'))], ['Time defending', fmtTime(g('time'))],
-    ['Stars earned', '★ '+fmt(g('starsEarned'))], ['Biggest single hit', fmt(g('biggestHit'))],
+    ['Stars earned', '★ '+fmtStars(g('starsEarned'))], ['Biggest single hit', fmt(g('biggestHit'))],
     ['Most kills in a wave', fmt(g('mostKillsWave'))], ['Damage per wave', g('waves') ? fmt(totalDmg/g('waves')) : '—'],
   ]));
   section('DAMAGE BY TOWER', bars(TOWER_IDS.map(t => [TOWERS[t].name, g('dmg_'+t), TOWERS[t].col]), totalDmg));

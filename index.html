@@ -139,7 +139,7 @@ try {
   // each world has its own stars, shown above its card: the signed-in pilot's, or this device's guest stars
   let sg = {}; try { sg = JSON.parse(localStorage.getItem('starguardData') || '{}') || {}; } catch(e){}
   const sgProg = st.signedIn ? (sg.cache && sg.cache.uid===st.signedIn ? sg.cache : {}) : (sg.guest || {});
-  const fmt = n => '★ ' + Math.max(0, Math.floor(+n || 0)).toLocaleString('en-US');
+  const fmt = n => '★ ' + (Math.round(Math.max(0, +n || 0)*100)/100).toLocaleString('en-US', {maximumFractionDigits:2});
   document.getElementById('hopStars').textContent = fmt(stars);
   document.getElementById('sgStars').textContent = fmt(sgProg.stars);
 } catch(e){}
