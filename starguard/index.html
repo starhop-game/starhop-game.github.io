@@ -1070,8 +1070,9 @@ function placeWaveBtn(){ const sh = $('sheet'); $('bottom').style.bottom = sh.hi
 function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text!=null) e.textContent = text; return e; }
 function btn(cls, text, fn){ const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; }
 function towerIcon(type, lvl){ const c = document.createElement('canvas'); c.width = c.height = 88; const g = c.getContext('2d'); g.scale(2,2); drawTower(g, type, lvl||0, 22, 22, 46, -Math.PI/4, 0); return c; }
+let sheetOpenedAt = 0;
 function openSheet(){
-  const sh = $('sheet'); sh.textContent = ''; sh.hidden = false;
+  const sh = $('sheet'); if (sh.hidden) sheetOpenedAt = performance.now(); sh.textContent = ''; sh.hidden = false;
   const t = towerAt(sel.x, sel.y);
   if (!t){
     const capped = rules.maxTowers && towers.length >= rules.maxTowers;
@@ -1268,6 +1269,8 @@ function pause(){
 function resume(){ if (state!=='paused') return; state = 'play'; $('pausePanel').hidden = true; }
 
 cv.addEventListener('pointerdown', e => { e.preventDefault(); onTap(e); });
+// the tap that opens the panel must not also press a button that appears under the finger
+for (const ev of ['click','pointerup','pointerdown']) $('sheet').addEventListener(ev, e => { if (performance.now() - sheetOpenedAt < 450){ e.stopPropagation(); e.preventDefault(); } }, true);
 $('waveBtn').addEventListener('click', callWave);
 $('rebootBtn').addEventListener('click', ()=>{ sfx('click'); askReboot(); });
 $('autoBtn').addEventListener('click', ()=>{ autoWave = !autoWave; store.autoWave = autoWave; writeLocal(); autoT = AUTO_DELAY; sfx('click');
