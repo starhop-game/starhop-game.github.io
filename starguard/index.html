@@ -97,10 +97,10 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--flare);outline-offs
 .tile b{font:700 20px var(--display);font-variant-numeric:tabular-nums}
 .tile small{color:var(--muted);font-size:11px}
 .bars{display:flex;flex-direction:column;gap:7px;background:rgba(21,26,58,.85);border:1px solid var(--line);border-radius:12px;padding:12px}
-.bar{display:grid;grid-template-columns:78px 1fr auto;gap:10px;align-items:center;font:600 12px var(--display);letter-spacing:.06em}
+.bar{display:grid;grid-template-columns:78px 1fr 92px;gap:10px;align-items:center;font:600 12px var(--display);letter-spacing:.06em}
 .bar .track{height:8px;border-radius:4px;background:rgba(143,151,201,.15);overflow:hidden}
 .bar .fill{height:100%;border-radius:4px}
-.bar em{font-style:normal;color:var(--muted);font-variant-numeric:tabular-nums;min-width:64px;text-align:right}
+.bar em{font-style:normal;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
 .foot{font-size:12px;color:var(--muted);margin:0;max-width:36ch}
 .endcard{width:100%;max-width:360px;border:1px solid var(--line);background:rgba(21,26,58,.82);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:6px}
 .endcard .kv{display:flex;justify-content:space-between;font-family:var(--display);color:var(--muted);font-size:13px;letter-spacing:.08em}
@@ -1001,6 +1001,9 @@ function refreshMenu(){
   renderUpgrades();
 }
 const fmt = n => Math.round(n).toLocaleString('en-US');
+// short numbers for the bars: 950, 12.4K, 1.4M
+const short = n => { n = Math.round(n); const a = Math.abs(n), t = (v, u) => (Math.round(v*10)/10).toLocaleString('en-US', {maximumFractionDigits:1}) + u;
+  return a >= 1e9 ? t(n/1e9,'B') : a >= 1e6 ? t(n/1e6,'M') : a >= 1e3 ? t(n/1e3,'K') : String(n); };
 function fmtTime(sec){ sec = Math.round(sec); const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60); return h ? `${h}h ${m}m` : m ? `${m}m ${sec%60}s` : `${sec}s`; }
 function renderStats(){
   const S = prog.stats, g = k => S[k] || 0, box = $('statBox'); box.textContent = '';
@@ -1013,12 +1016,12 @@ function renderStats(){
   const tiles = list => { const t = el('div', 'tiles'); for (const [k, v, sub] of list){ const d = el('div', 'tile'); d.append(el('span', null, k), el('b', null, v)); if (sub) d.append(el('small', null, sub)); t.append(d); } return t; };
   const bars = (list, total, unit) => { const b = el('div', 'bars'); const max = Math.max(1, ...list.map(x=>x[1]));
     for (const [name, v, col] of list){ const r = el('div', 'bar'); const tr = el('div', 'track'), f = el('div', 'fill'); f.style.width = (v/max*100)+'%'; f.style.background = col; tr.append(f);
-      r.append(el('span', null, name), tr, el('em', null, `${fmt(v)}${unit||''}${total ? ' · '+Math.round(v/Math.max(1,total)*100)+'%' : ''}`)); b.append(r); } return b; };
+      r.append(el('span', null, name), tr, el('em', null, `${short(v)}${unit||''}${total ? ' · '+Math.round(v/Math.max(1,total)*100)+'%' : ''}`)); b.append(r); } return b; };
   section('OVERVIEW', tiles([
-    ['Total damage', fmt(totalDmg)], ['Enemies destroyed', fmt(totalKills)],
+    ['Total damage', short(totalDmg)], ['Enemies destroyed', fmt(totalKills)],
     ['Waves cleared', fmt(g('waves'))], ['Time defending', fmtTime(g('time'))],
     ['Stars earned', '★ '+fmtStars(g('starsEarned'))], ['Biggest single hit', fmt(g('biggestHit'))],
-    ['Most kills in a wave', fmt(g('mostKillsWave'))], ['Damage per wave', g('waves') ? fmt(totalDmg/g('waves')) : '—'],
+    ['Most kills in a wave', fmt(g('mostKillsWave'))], ['Damage per wave', g('waves') ? short(totalDmg/g('waves')) : '—'],
   ]));
   section('DAMAGE BY TOWER', bars(TOWER_IDS.map(t => [TOWERS[t].name, g('dmg_'+t), TOWERS[t].col]), totalDmg));
   section('KILLS BY TOWER', bars(TOWER_IDS.map(t => [TOWERS[t].name, g('kb_'+t), TOWERS[t].col]), TOWER_IDS.reduce((a,t)=>a+g('kb_'+t),0)));
