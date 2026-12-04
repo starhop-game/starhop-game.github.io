@@ -176,13 +176,13 @@ const ENDLESS = {name:'ENDLESS', waves:Infinity, hp:1.05, credits:200,
   path:[[-1,1],[7,1],[7,4],[1,4],[1,7],[7,7],[7,10],[1,10],[1,12],[4,12],[4,13]]};
 const TOWERS = {
   blaster:{name:'BLASTER', cost:50,  col:'#6ee7ff', rgb:'110,231,255', note:'Fast shots',
-    lv:[{dmg:10,rate:.45,range:2.3},{up:45,dmg:17,rate:.4,range:2.5},{up:80,dmg:28,rate:.34,range:2.7}]},
+    lv:[{dmg:10,rate:.45,range:2.3},{up:45,dmg:17,rate:.4,range:2.5},{up:80,dmg:28,rate:.34,range:2.7},{up:160,dmg:48,rate:.27,range:3.0}]},
   pulse:  {name:'PULSE',   cost:80,  col:'#c084fc', rgb:'192,132,252', note:'Hits all nearby',
-    lv:[{dmg:12,rate:1.1,range:1.6},{up:60,dmg:20,rate:1.0,range:1.7},{up:100,dmg:32,rate:.9,range:1.85}]},
+    lv:[{dmg:12,rate:1.1,range:1.6},{up:60,dmg:20,rate:1.0,range:1.7},{up:100,dmg:32,rate:.9,range:1.85},{up:190,dmg:55,rate:.78,range:2.1}]},
   frost:  {name:'FROST',   cost:65,  col:'#7fe3ff', rgb:'127,227,255', note:'Slows enemies',
-    lv:[{dmg:3,rate:.7,range:2,slow:.25},{up:50,dmg:5,rate:.6,range:2.2,slow:.3},{up:85,dmg:8,rate:.5,range:2.4,slow:.35}]},
+    lv:[{dmg:3,rate:.7,range:2,slow:.25},{up:50,dmg:5,rate:.6,range:2.2,slow:.3},{up:85,dmg:8,rate:.5,range:2.4,slow:.35},{up:150,dmg:16,rate:.38,range:2.8,slow:.35}]},
   rail:   {name:'RAILGUN', cost:120, col:'#ffcf5a', rgb:'255,207,90', note:'Pierces a whole line',
-    lv:[{dmg:60,rate:1.8,range:4},{up:90,dmg:105,rate:1.6,range:4.4},{up:150,dmg:170,rate:1.4,range:4.8}]},
+    lv:[{dmg:60,rate:1.8,range:4},{up:90,dmg:105,rate:1.6,range:4.4},{up:150,dmg:170,rate:1.4,range:4.8},{up:260,dmg:290,rate:1.15,range:5.4}]},
 };
 const TOWER_IDS = Object.keys(TOWERS);
 const ENEMIES = {
@@ -195,6 +195,7 @@ const UPGRADES = [
   {id:'credits', name:'RESERVE CREDITS', desc:'+30 starting credits in every game.', costs:[15,35,60]},
   {id:'hull',    name:'HARDENED HULL',   desc:'+3 station lives in every game.',     costs:[20,45]},
   {id:'power',   name:'OVERCHARGE',      desc:'+8% damage for every tower.',         costs:[25,55,90]},
+  {id:'elite',   name:'ELITE SLOTS',     desc:'+1 tower that can reach level 4.',    costs:[30,50,75,105,140,180,225,275,330,390,455,525]},
 ];
 const BASE_LIVES = 20;
 
@@ -205,7 +206,7 @@ function cleanRun(r){
   if (!r || typeof r!=='object') return null;
   const wave = Math.max(0, Math.floor(+r.wave||0)), lives = Math.max(0, Math.floor(+r.lives||0)), credits = Math.max(0, Math.floor(+r.credits||0));
   if (lives<=0) return null;
-  const towers = (Array.isArray(r.towers) ? r.towers : []).slice(0, COLS*ROWS).map(t => ({type:String(t.type), lvl:Math.min(2, Math.max(0, Math.floor(+t.lvl||0))), x:Math.floor(+t.x), y:Math.floor(+t.y)}))
+  const towers = (Array.isArray(r.towers) ? r.towers : []).slice(0, COLS*ROWS).map(t => ({type:String(t.type), lvl:Math.min(3, Math.max(0, Math.floor(+t.lvl||0))), x:Math.floor(+t.x), y:Math.floor(+t.y)}))
     .filter(t => TOWERS[t.type] && t.x>=0 && t.x<COLS && t.y>=0 && t.y<ROWS);
   return {wave, lives, credits, towers};
 }
@@ -779,6 +780,8 @@ function drawTower(c, type, lvl, x, y, s, ang, flash){
   else if (type==='frost'){ c.rotate(-(ang||0) + time*.8); for (let k=0;k<6;k++){ c.save(); c.rotate(k*Math.PI/3); c.fillRect(-s*.022,0,s*.044,s*.22); c.fillRect(-s*.07,s*.12,s*.14,s*.03); c.restore(); } c.beginPath(); c.arc(0,0,s*.06,0,Math.PI*2); c.fill(); }
   else { c.fillRect(-s*.06,-s*.045,s*.5,s*.09); c.fillRect(-s*.14,-s*.13,s*.2,s*.26); c.fillStyle = '#fff'; c.globalAlpha = .4+(flash||0)*.6; c.fillRect(s*.3,-s*.02,s*.16,s*.04); c.globalAlpha = 1; }
   c.restore();
+  if (lvl>=3){ c.save(); c.translate(x, y); c.rotate(time*.9); c.strokeStyle = 'rgba(255,207,90,.9)'; c.lineWidth = 2; c.shadowColor = '#ffcf5a'; c.shadowBlur = 12;
+    for (let k=0;k<3;k++){ c.beginPath(); c.arc(0,0,s*.47,k*2.094,k*2.094+1.4); c.stroke(); } c.restore(); }
   if (lvl>0){ c.fillStyle = '#ffcf5a'; c.shadowColor = '#ffcf5a'; c.shadowBlur = 6; for (let k=0;k<lvl;k++){ c.beginPath(); c.arc(x - (lvl-1)*4 + k*8, y + s*.4 + 3, 2.4, 0, Math.PI*2); c.fill(); } c.shadowBlur = 0; }
 }
 function drawEnemy(en){
@@ -838,14 +841,20 @@ function openSheet(){
     if (L.slow) cell('SLOW', Math.round(L.slow*100)+'%', N ? Math.round(N.slow*100)+'%' : null);
     else cell('SHOTS/S', (1/L.rate).toFixed(1), N ? (1/N.rate).toFixed(1) : null);
     sh.append(st);
+    if (t.lvl >= 2) sh.append(el('p', 'sub', `Level 4 towers: ${eliteCount()} of ${eliteCap()} used. Get more with ELITE SLOTS in Upgrades.`));
     const row = el('div', 'row');
-    if (N){ const u = btn('act gold', `UPGRADE ◈ ${N.up}`, ()=>upgradeTower(t)); u.disabled = credits < N.up; u.dataset.need = N.up; row.append(u); }
+    const toElite = t.lvl+1 === 3, full = toElite && eliteCount() >= eliteCap();
+    if (N && full) row.append(btn('ghost', `ELITE LIMIT ${eliteCount()}/${eliteCap()}`, ()=>{ sfx('deny'); toast('BUY MORE ELITE SLOTS WITH ★ IN UPGRADES'); }));
+    else if (N){ const u = btn('act gold', toElite ? `ELITE ◈ ${N.up}` : `UPGRADE ◈ ${N.up}`, ()=>upgradeTower(t)); u.disabled = credits < N.up; u.dataset.need = N.up; row.append(u); }
     else row.append(btn('ghost', 'MAX LEVEL', ()=>{}));
     row.append(btn('ghost danger', `SELL +◈ ${refund(t)}`, ()=>sell(t)), btn('ghost', 'CLOSE', closeSheet));
     sh.append(row);
   }
   placeWaveBtn();
 }
+// level 4 ("elite") is limited: 1 tower to start, +1 for every ELITE SLOTS upgrade
+const eliteCap = () => 1 + (prog.upg.elite || 0);
+const eliteCount = () => towers.filter(t => t.lvl >= 3).length;
 function refund(t){ const T = TOWERS[t.type]; let spent = T.cost; for (let k=1;k<=t.lvl;k++) spent += T.lv[k].up; return Math.floor(spent*0.7); }
 function build(id){
   const T = TOWERS[id]; if (!sel || towerAt(sel.x, sel.y)) return;
@@ -856,6 +865,7 @@ function build(id){
 }
 function upgradeTower(t){
   const N = TOWERS[t.type].lv[t.lvl+1]; if (!N) return;
+  if (t.lvl+1 === 3 && eliteCount() >= eliteCap()){ sfx('deny'); return; }
   if (credits < N.up){ sfx('deny'); return; }
   credits -= N.up; t.lvl++; t.flash = 1; burst(t.x+.5, t.y+.5, '255,207,90', 22, 2.2); fx.push({type:'ring', x:t.x+.5, y:t.y+.5, r:1.1, t:0, dur:.45, rgb:'255,207,90'}); sfx('upgrade');
   updateHud(); openSheet(); saveEndless();
