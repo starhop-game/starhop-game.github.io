@@ -33,7 +33,8 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--flare);outline-offs
 .bottom{position:absolute;z-index:6;left:0;right:0;bottom:0;transition:bottom .18s ease;padding:0 12px max(12px,env(safe-area-inset-bottom,0px));display:flex;justify-content:center;pointer-events:none}
 .wavebtn{pointer-events:auto;font:700 15px var(--display);letter-spacing:.14em;border:none;border-radius:999px;padding:14px 26px;background:var(--orbit);color:#00262e;box-shadow:0 0 28px rgba(110,231,255,.45);animation:breathe 2.4s ease-in-out infinite}
 .bottom{gap:10px;align-items:center}
-.rebootbtn{pointer-events:auto;font:700 13px var(--display);letter-spacing:.12em;border-radius:999px;padding:12px 18px;background:rgba(255,207,90,.12);color:var(--flare);border:1px solid rgba(255,207,90,.6)}
+.rebootbtn{pointer-events:auto;font:700 13px var(--display);letter-spacing:.12em;border-radius:999px;padding:12px 18px;background:rgba(21,26,58,.85);color:rgba(163,171,216,.6);border:1px solid var(--line)}
+.rebootbtn.lit{background:rgba(255,207,90,.16);color:var(--flare);border-color:rgba(255,207,90,.75);box-shadow:0 0 16px rgba(255,207,90,.3)}
 .wavebtn:disabled{background:rgba(21,26,58,.85);color:var(--muted);box-shadow:none;cursor:default;animation:none;border:1px solid var(--line)}
 @keyframes breathe{50%{box-shadow:0 0 40px rgba(110,231,255,.7)}}
 @media (prefers-reduced-motion: reduce){ .wavebtn{animation:none} }
@@ -738,7 +739,9 @@ function toast(t, boss){ const e = $('toast'); e.textContent = t; e.classList.to
 // from wave 30 a REBOOT button appears between waves: an optional jump into the next, tougher cycle
 const rebootBonus = () => 25*cycle + 2*Math.max(0, wave - CYCLE_WAVES);   // a little extra for holding on past 30
 function askReboot(){
-  if (state!=='play' || mode!=='endless' || waveActive || wave < CYCLE_WAVES) return;
+  if (state!=='play' || mode!=='endless') return;
+  if (wave < CYCLE_WAVES){ sfx('deny'); toast(`REBOOT UNLOCKS AFTER WAVE ${CYCLE_WAVES}`); return; }
+  if (waveActive){ sfx('deny'); toast('FINISH THIS WAVE FIRST'); return; }
   state = 'paused'; closeSheet();
   const next = cycle + 1, bonus = rebootBonus();
   $('oTitle').textContent = `REBOOT INTO CYCLE ${roman(next)}?`; $('oTitle').className = 'title2 win'; $('oRate').textContent = '';
@@ -1066,7 +1069,9 @@ function sell(t){
 function updateHud(){
   $('hLives').textContent = lives; $('hCred').textContent = credits; $('hStars').textContent = fmtStars(prog.stars);
   $('hWave').textContent = mode==='endless' ? `${cycle>1 ? roman(cycle)+' · ' : ''}WAVE ${wave} · BEST ${stageShort(prog.endless.best)}` : `WAVE ${wave}/${level ? level.waves : 0}`;
-  $('rebootBtn').hidden = !(mode==='endless' && state==='play' && !waveActive && wave >= CYCLE_WAVES);
+  // always there in endless; lit once you're past wave 30
+  $('rebootBtn').hidden = mode!=='endless';
+  $('rebootBtn').classList.toggle('lit', wave >= CYCLE_WAVES);
   const wb = $('waveBtn');
   if (waveActive){ wb.disabled = true; wb.textContent = `WAVE ${wave} · ${enemies.length + spawnQ.length} LEFT`; }
   else { wb.disabled = false; wb.textContent = `START WAVE ${wave+1}`; }
