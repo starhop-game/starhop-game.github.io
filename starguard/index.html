@@ -121,6 +121,18 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--flare);outline-offs
 .bar .fill{height:100%;border-radius:4px}
 .bar em{font-style:normal;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
 .foot{font-size:12px;color:var(--muted);margin:0;max-width:36ch}
+.endbest{font:700 12px var(--display);letter-spacing:.16em;color:var(--muted)}
+.endbest b{color:var(--flare)}
+.runlist{width:100%;max-width:360px;display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow-y:auto}
+.runrow{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:12px;text-align:left;border:1px solid var(--line);background:rgba(21,26,58,.82);color:var(--ink);border-radius:14px;padding:11px 14px;font-family:var(--display)}
+.runrow b{font-size:15px;letter-spacing:.1em}
+.runrow .stg{color:var(--orbit);font-weight:700;letter-spacing:.06em}
+.runrow .go{color:var(--muted);font-size:13px}
+.runrow.sel{border-color:rgba(110,231,255,.6);box-shadow:0 0 16px rgba(110,231,255,.15)}
+.rundet{border:1px solid rgba(110,231,255,.3);border-top:none;margin-top:-10px;border-radius:0 0 14px 14px;padding:14px 14px 12px;background:rgba(21,26,58,.6);display:flex;flex-direction:column;gap:10px}
+.rundet .facts{display:flex;justify-content:space-between;font:700 13px var(--display);letter-spacing:.06em;color:var(--ink);flex-wrap:wrap;gap:6px}
+.rundet .facts span{color:var(--muted);font-weight:600}
+.rundet .row{margin-top:0}
 .endcard{width:100%;max-width:360px;border:1px solid var(--line);background:rgba(21,26,58,.82);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:6px}
 .endcard .kv{display:flex;justify-content:space-between;font-family:var(--display);color:var(--muted);font-size:13px;letter-spacing:.08em}
 .endcard .kv b{color:var(--ink);font-size:16px}
@@ -162,8 +174,9 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--flare);outline-offs
 
   <div class="panel" id="endlessPanel" hidden>
     <h2 class="title2">ENDLESS</h2>
-    <p class="tag">The waves never stop and keep getting harder. Lose a wave and you simply try it again. From wave 30 you can reboot into a tougher cycle where credits are worth more, or keep going. Your run is saved after every wave and every build, so you can leave and come back.</p>
-    <div class="endcard" id="endCard"></div>
+    <p class="tag">Endless waves. Retry any you lose. Reboot after wave 30.</p>
+    <div class="endbest" id="endBest"></div>
+    <div class="runlist" id="runList"></div>
     <div class="row" id="endRow"></div>
     <button class="ghost" id="endlessBack" type="button">BACK</button>
   </div>
@@ -301,14 +314,14 @@ const KEY = 'starguardData';
 const STAT_KEYS = ['dmg_blaster','dmg_pulse','dmg_frost','dmg_rail','kill_drone','kill_runner','kill_tank','kill_boss',
   'kb_blaster','kb_pulse','kb_frost','kb_rail','built_blaster','built_pulse','built_frost','built_rail','upgrades','elites','elitesRemoved','sold',
   'waves','reboots','leaks','livesLost','missionsWon','missionsLost','endlessRuns','retries','credEarned','credSpent','starsEarned','time','shots','biggestHit','mostKillsWave'];
-function blank(){ return {stars:0, rates:{}, upg:{credits:0,hull:0,power:0}, endless:{best:0, run:null}, stats:{}, v:0}; }
+function blank(){ return {stars:0, rates:{}, upg:{credits:0,hull:0,power:0}, endless:{best:0, runs:[]}, stats:{}, v:0}; }
 function cleanRun(r){
   if (!r || typeof r!=='object') return null;
   const wave = Math.max(0, Math.floor(+r.wave||0)), lives = Math.max(0, Math.floor(+r.lives||0)), credits = Math.max(0, Math.floor(+r.credits||0));
   if (lives<=0) return null;
   const towers = (Array.isArray(r.towers) ? r.towers : []).slice(0, COLS*ROWS).map(t => ({type:String(t.type), lvl:Math.min(3, Math.max(0, Math.floor(+t.lvl||0))), x:Math.floor(+t.x), y:Math.floor(+t.y)}))
     .filter(t => TOWERS[t.type] && t.x>=0 && t.x<COLS && t.y>=0 && t.y<ROWS);
-  return {wave, lives, credits, towers, cycle: Math.max(1, Math.floor(+r.cycle||1))};
+  return {n: Math.max(1, Math.floor(+r.n||1)), wave, lives, credits, towers, cycle: Math.max(1, Math.floor(+r.cycle||1))};
 }
 function clean(o){
   const b = blank(); o = o || {};
@@ -316,7 +329,9 @@ function clean(o){
   for (let i=1;i<=LEVELS.length;i++){ const r = Math.floor(+(o.rates && o.rates[i]) || 0); if (r>0) b.rates[i] = Math.min(3, r); }
   for (const u of UPGRADES) b.upg[u.id] = Math.min(u.costs.length, Math.max(0, Math.floor(+(o.upg && o.upg[u.id]) || 0)));
   const e = o.endless || {};
-  b.endless.best = Math.max(0, Math.floor(+e.best || 0)); b.endless.run = cleanRun(e.run);
+  b.endless.best = Math.max(0, Math.floor(+e.best || 0));
+  b.endless.runs = (Array.isArray(e.runs) ? e.runs : []).slice(0, 200).map(cleanRun).filter(Boolean);
+  const old = cleanRun(e.run); if (old && !b.endless.runs.length) b.endless.runs.push({...old, n:1});   // the single saved run from before becomes Run 1
   // older saves stored the best as plain waves (40 per cycle): convert to the cycle*1000 + wave form
   if (b.endless.best > 0 && b.endless.best < 1000){ const o = b.endless.best; b.endless.best = o <= 40 ? st(1, o) : st(Math.floor((o-1)/40)+1, o - Math.floor((o-1)/40)*40); }
   for (const k of STAT_KEYS){ const v = +(o.stats && o.stats[k]) || 0; if (v > 0) b.stats[k] = v; }
@@ -369,8 +384,8 @@ async function initAccount(){
       else prog = cloud;
       // an endless run that was saved as a guest on this device while you were logged in belongs to you: move it over
       const g = clean(store.guest);
-      if (g.endless.run && !prog.endless.run){ prog.endless.run = g.endless.run; prog.endless.best = Math.max(prog.endless.best, g.endless.best);
-        store.guest = {...g, endless:{best:g.endless.best, run:null}}; }
+      if (g.endless.runs.length && !prog.endless.runs.length){ prog.endless.runs = g.endless.runs; prog.endless.best = Math.max(prog.endless.best, g.endless.best);
+        store.guest = {...g, endless:{best:g.endless.best, runs:[]}}; }
       prog.v = Math.max(prog.v, cloud.v); persist();
       $('sync').textContent = `Playing as ${String(snap.data().callsign).slice(0,16)}: progress saves to your account.`;
       setReady();
@@ -582,10 +597,20 @@ function enterPlay(){
   updateHud(); sfx('wave'); startMusic();
 }
 function startMission(i){ mode = 'missions'; lvIdx = i; setupBoard(LEVELS[i]); enterPlay(); if (LEVELS[i].rule) toast(LEVELS[i].rule.toUpperCase()); }
-function startEndless(cont, retry){
+// you can keep as many endless runs as you like; runIdx is the one being played
+let runIdx = 0, selRun = null;
+const runs = () => prog.endless.runs;
+function newEndlessRun(){
+  const n = 1 + Math.max(0, ...runs().map(r => r.n));
+  runs().push({n, wave:0, cycle:1, lives: BASE_LIVES + 3*prog.upg.hull, credits: ENDLESS.credits + 30*prog.upg.credits, towers:[]});
+  runIdx = runs().length - 1; selRun = n; stat('endlessRuns'); persist();
+  startEndless(true, false, true);
+}
+function playRun(n){ const i = runs().findIndex(r => r.n===n); if (i < 0) return; runIdx = i; selRun = n; startEndless(true); }
+function startEndless(cont, retry, fresh){
   mode = 'endless'; setupBoard(ENDLESS); rules = {};
-  if (retry) stat('retries'); else if (!cont) stat('endlessRuns');
-  const run = cont && prog.endless.run;
+  if (retry) stat('retries');
+  const run = runs()[runIdx];
   cycle = run ? run.cycle || 1 : 1;
   if (run){
     wave = run.wave; lives = run.lives; credits = run.credits;
@@ -594,12 +619,15 @@ function startEndless(cont, retry){
   }
   enterPlay();
   const next = stage(st(cycle, wave + 1));
-  if (retry){ toast(`RETRY · ${next}`); saveEndless(); } else if (run) toast(wave===0 && cycle>1 ? `CYCLE ${roman(cycle)} BEGINS` : `WELCOME BACK · ${next} NEXT`); else saveEndless();
+  if (retry){ toast(`RETRY · ${next}`); saveEndless(); }
+  else if (fresh) toast(`RUN ${run.n} · GOOD LUCK`);
+  else toast(wave===0 && cycle>1 ? `CYCLE ${roman(cycle)} BEGINS` : `RUN ${run.n} · ${next} NEXT`);
 }
 // the endless run is saved between waves and after every build, upgrade or sale
 function saveEndless(){
   if (mode!=='endless' || waveActive || lives<=0 || state!=='play') return;
-  prog.endless.run = {wave, lives, credits, cycle, towers: towers.map(t => ({type:t.type, lvl:t.lvl, x:t.x, y:t.y}))};
+  const r = runs()[runIdx]; if (!r) return;
+  runs()[runIdx] = {n:r.n, wave, lives, credits, cycle, towers: towers.map(t => ({type:t.type, lvl:t.lvl, x:t.x, y:t.y}))};
   persist();
 }
 
@@ -805,7 +833,7 @@ function doReboot(){
   prog.stars = r2(prog.stars + bonus); stat('starsEarned', bonus); stat('reboots');
   if (st(cycle, wave) > prog.endless.best) prog.endless.best = st(cycle, wave);
   const lives0 = BASE_LIVES + 3*prog.upg.hull;
-  prog.endless.run = {wave:0, cycle:next, lives:lives0, credits: ENDLESS.credits + 30*prog.upg.credits + 150*(next-1), towers:[]};
+  runs()[runIdx] = {n:runs()[runIdx].n, wave:0, cycle:next, lives:lives0, credits: ENDLESS.credits + 30*prog.upg.credits + 150*(next-1), towers:[]};
   persist(); $('over').hidden = true; sfx('win');
   startEndless(true);
 }
@@ -813,7 +841,7 @@ function endlessBreach(){
   $('oCred').hidden = true;
   state = 'over'; $('hud').hidden = true; $('bottom').hidden = true; $('sheet').hidden = true; sel = null;
   // keep everything earned in the failed attempt (credits, stars, towers built during it); only the wave itself is replayed
-  const run = prog.endless.run = {wave: wave-1, lives: Math.max(1, Math.ceil(maxLives/2)), credits, cycle,
+  const run = runs()[runIdx] = {n:runs()[runIdx].n, wave: wave-1, lives: Math.max(1, Math.ceil(maxLives/2)), credits, cycle,
     towers: towers.map(t => ({type:t.type, lvl:t.lvl, x:t.x, y:t.y}))};
   persist();
   $('oTitle').textContent = 'STATION BREACHED'; $('oTitle').className = 'title2 lose'; $('oRate').textContent = '';
@@ -833,12 +861,12 @@ function endGame(won){
   const b = (cls, t, fn) => { const e = document.createElement('button'); e.type='button'; e.className=cls; e.textContent=t; e.addEventListener('click', ()=>{ sfx('click'); fn(); }); row.append(e); };
   if (mode==='endless'){
     const survived = Math.max(0, wave-1), newBest = survived > 0 && st(cycle, survived) >= prog.endless.best;
-    prog.endless.best = Math.max(prog.endless.best, st(cycle, survived)); prog.endless.run = null; persist();
+    prog.endless.best = Math.max(prog.endless.best, st(cycle, survived)); runs().splice(runIdx, 1); persist();
     $('oTitle').textContent = 'STATION LOST'; $('oTitle').className = 'title2 lose';
     $('oRate').textContent = '';
     $('oText').textContent = `You held out for ${survived} wave${survived===1?'':'s'}.` + (newBest ? ' A new best!' : ` Your best is ${stage(prog.endless.best).toLowerCase()}.`);
     $('oStars').textContent = `+★ ${runStars}`;
-    b('act', 'NEW RUN', ()=>startEndless(false)); b('ghost', 'MENU', ()=>showMenu());
+    b('act', 'NEW RUN', ()=>newEndlessRun()); b('ghost', 'MENU', ()=>showMenu());
     sfx('lose');
   } else {
     let bonus = 0, r = 0;
@@ -1180,8 +1208,8 @@ function refreshMenu(){
   for (const id of ['musicBtn','pMusic']) $(id).textContent = musicOn ? 'MUSIC ON' : 'MUSIC OFF';
   const cleared = LEVELS.filter((_,i)=>prog.rates[i+1]).length, rateSum = LEVELS.reduce((a,_,i)=>a+(prog.rates[i+1]||0),0);
   $('mMissions').textContent = `${cleared}/${LEVELS.length} cleared · ${rateSum}/${LEVELS.length*3} ★ ratings`;
-  const run = prog.endless.run;
-  $('mEndless').textContent = run ? `Saved at ${stage(st(run.cycle, run.wave)).toLowerCase()} · best ${stageShort(prog.endless.best)}` : prog.endless.best ? `Best: ${stage(prog.endless.best).toLowerCase()}` : 'Waves that never stop';
+  const nr = runs().length;
+  $('mEndless').textContent = nr ? `${nr} saved run${nr===1?'':'s'} · best ${stageShort(prog.endless.best)}` : prog.endless.best ? `Best ${stageShort(prog.endless.best)}` : 'Waves that never stop';
   for (const id of ['missionsBtn','endlessBtn']) $(id).disabled = !authReady;
   if (!authReady) $('sync').textContent = 'Connecting to your account…';
   // missions list
@@ -1197,24 +1225,7 @@ function refreshMenu(){
     b.append(el('small', null, open ? `${L.waves} waves · ${L.desc}` : L.special ? `Clear ${LEVELS[0].name} to unlock.` : `Clear ${LEVELS[i-1].name} to unlock.`));
     box.append(b);
   });
-  // endless card
-  const card = $('endCard'); card.textContent = '';
-  const kv = (k, v) => { const d = el('div', 'kv'); d.append(el('span', null, k), el('b', null, v)); card.append(d); };
-  kv('BEST', prog.endless.best ? stage(prog.endless.best) : '—');
-  if (run){ kv('SAVED RUN', run.wave ? `${run.cycle>1 ? 'CYCLE '+roman(run.cycle)+' · ' : ''}WAVE ${run.wave} CLEARED` : `CYCLE ${roman(run.cycle)} READY`); if (run.cycle>1) kv('CREDIT BONUS', `${credMul(run.cycle)}×`); kv('LIVES · CREDITS', `♥ ${run.lives} · ◈ ${run.credits}`); kv('TOWERS', String(run.towers.length)); }
-  else kv('SAVED RUN', 'none');
-  const row = $('endRow'); row.textContent = '';
-  if (run){
-    row.append(btn('act', `CONTINUE · ${stage(st(run.cycle, run.wave + 1))}`, ()=>{ sfx('click'); startEndless(true); }));
-    // NEW RUN asks first: confirm replaces the saved run, cancel goes back
-    const fresh = btn('ghost', 'NEW RUN', ()=>{
-      sfx('click'); row.textContent = '';
-      row.append(el('p', 'how', 'Start a new run? Your saved run will be replaced.'),
-        btn('act danger-act', 'YES, NEW RUN', ()=>{ sfx('click'); startEndless(false); }),
-        btn('ghost', 'CANCEL', ()=>{ sfx('click'); refreshMenu(); }));
-    });
-    row.append(fresh);
-  } else row.append(btn('act', 'START RUN', ()=>{ sfx('click'); startEndless(false); }));
+  renderRuns();
   renderUpgrades();
 }
 const fmt = n => Math.round(n).toLocaleString('en-US');
@@ -1254,6 +1265,31 @@ function renderStats(){
     ['Enemies that got through', fmt(g('leaks'))], ['Endless reboots', fmt(g('reboots'))], ['Highest cycle', 'Cycle '+roman(Math.max(1, Math.floor(prog.endless.best/1000)))], ['Station lives lost', fmt(g('livesLost'))],
     ['Most destroyed enemy', mostKilled ? ENAME[mostKilled] : '—'], ['Credits earned', '◈ '+fmt(g('credEarned')), `◈ ${fmt(g('credSpent'))} spent`],
   ]));
+}
+function renderRuns(){
+  $('endBest').innerHTML = prog.endless.best ? `BEST <b>${stageShort(prog.endless.best)}</b>` : '';
+  const list = $('runList'); list.textContent = '';
+  const all = runs().slice().sort((a,b)=>a.n-b.n);
+  if (selRun == null || !all.some(r => r.n===selRun)) selRun = all.length ? all[all.length-1].n : null;
+  if (!all.length) list.append(el('p', 'how', 'No runs yet. Start one below.'));
+  for (const r of all){
+    const label = r.wave ? stageShort(st(r.cycle, r.wave)) : (r.cycle>1 ? `${roman(r.cycle)}-0` : 'NEW');
+    const row = btn('runrow' + (r.n===selRun ? ' sel' : ''), null, ()=>{ sfx('click'); selRun = r.n; renderRuns(); });
+    row.append(el('b', null, `RUN ${r.n}`), el('span', 'stg', label), el('span', 'go', r.n===selRun ? '▾' : '▸'));
+    list.append(row);
+    if (r.n!==selRun) continue;
+    const det = el('div', 'rundet'), facts = el('div', 'facts');
+    const fact = (k, v) => { const d = el('div'); d.append(el('span', null, k+' '), document.createTextNode(v)); facts.append(d); };
+    fact('♥', r.lives); fact('◈', r.credits); fact('TOWERS', r.towers.length); if (r.cycle>1) fact('BONUS', `◈ ${credMul(r.cycle)}×`);
+    const acts = el('div', 'row');
+    acts.append(btn('act', `CONTINUE ${stageShort(st(r.cycle, r.wave + 1))}`, ()=>{ sfx('click'); playRun(r.n); }));
+    const del = btn('ghost danger', 'DELETE', ()=>{ sfx('click'); acts.textContent = '';
+      acts.append(btn('act danger-act', `DELETE RUN ${r.n}`, ()=>{ sfx('click'); const i = runs().findIndex(x => x.n===r.n); if (i>=0) runs().splice(i,1); selRun = null; persist(); refreshMenu(); }),
+                  btn('ghost', 'CANCEL', ()=>{ sfx('click'); renderRuns(); })); });
+    acts.append(del); det.append(facts, acts); list.append(det);
+  }
+  const row = $('endRow'); row.textContent = '';
+  row.append(btn(all.length ? 'ghost' : 'act', '+ NEW RUN', ()=>{ sfx('click'); newEndlessRun(); }));
 }
 function renderUpgrades(){
   const box = $('upgs'); box.textContent = '';
