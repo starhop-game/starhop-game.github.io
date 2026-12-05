@@ -779,10 +779,12 @@ function toast(t, boss){ const e = $('toast'); e.textContent = t; e.classList.to
 // endless never ends: a lost wave rolls back to the save from just before it, so you can try it again
 // wave 40 cleared: bonus stars, then the station reboots into the next, harder cycle with a clean board
 // from wave 30 a REBOOT button appears between waves: an optional jump into the next, tougher cycle
+// waves fully cleared in this cycle (the wave being fought right now doesn't count yet)
+const wavesCleared = () => waveActive ? wave - 1 : wave;
 const rebootBonus = () => 25*cycle + 2*Math.max(0, wave - CYCLE_WAVES);   // a little extra for holding on past 30
 function askReboot(){
   if (state!=='play' || mode!=='endless') return;
-  if (wave < CYCLE_WAVES){ sfx('deny'); toast(`REBOOT UNLOCKS AFTER WAVE ${CYCLE_WAVES}`); return; }
+  if (wavesCleared() < CYCLE_WAVES){ sfx('deny'); toast(`REBOOT UNLOCKS AFTER CLEARING WAVE ${CYCLE_WAVES}`); return; }
   if (waveActive){ sfx('deny'); toast('FINISH THIS WAVE FIRST'); return; }
   state = 'paused'; closeSheet();
   const next = cycle + 1, bonus = rebootBonus();
@@ -1150,7 +1152,7 @@ function updateHud(){
   $('hWave').title = mode==='endless' ? `Best: ${stage(prog.endless.best||0).toLowerCase()}` : '';
   // always there in endless; lit once you're past wave 30
   $('rebootBtn').hidden = mode!=='endless';
-  $('rebootBtn').classList.toggle('lit', wave >= CYCLE_WAVES);
+  $('rebootBtn').classList.toggle('lit', wavesCleared() >= CYCLE_WAVES);
   const wb = $('waveBtn');
   wb.classList.toggle('auto', autoWave);
   const wl = n => mode==='endless' && cycle>1 ? `${roman(cycle)}-${n}` : `WAVE ${n}`;
