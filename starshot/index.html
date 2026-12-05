@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Starshot: Gravity Golf in Space</title>
+<meta name="description" content="Starshot is a free space mini-golf game. Slingshot your probe, bend its path around planets with gravity and sink it into the wormhole in as few shots as you can.">
+<link rel="canonical" href="https://starhop-game.github.io/starshot/">
+<meta name="theme-color" content="#0b0d1f">
+<link rel="apple-touch-icon" href="../icon.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0d1f'/%3E%3Ccircle cx='24' cy='38' r='12' fill='%237c9cff'/%3E%3Ccircle cx='46' cy='18' r='7' fill='none' stroke='%23c084fc' stroke-width='3'/%3E%3Ccircle cx='14' cy='14' r='4' fill='%23ffffff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Outfit:wght@400;600&display=swap">
+<style>
+:root{--void:#0b0d1f;--void-2:#151a3a;--line:rgba(143,151,201,.25);--ink:#e9ecff;--muted:#a3abd8;--orbit:#6ee7ff;--flare:#ffcf5a;--danger:#ff5d7a;--ok:#5ee0a0;
+  --display:"Chakra Petch","Trebuchet MS",system-ui,sans-serif;--body:"Outfit",system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:dark}
+[hidden]{display:none!important}
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--void);color:var(--ink);font-family:var(--body);overflow:hidden;-webkit-user-select:none;user-select:none}
+#app{position:relative;height:100%;max-width:560px;margin:0 auto;overflow:hidden;background:#0b0d1f}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+button{font-family:var(--display);cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus-visible,a:focus-visible{outline:2px solid var(--flare);outline-offset:2px}
+.hud{position:absolute;inset:0 0 auto 0;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:max(10px,env(safe-area-inset-top,0px)) 12px 0;pointer-events:none;font-family:var(--display)}
+.hud .info{display:flex;flex-direction:column;gap:2px}
+.lvname{font:700 15px var(--display);letter-spacing:.1em}
+.shots{font:700 12px var(--display);letter-spacing:.12em;color:var(--muted)}
+.shots b{color:var(--ink)}
+.hud .btns{display:flex;gap:6px;pointer-events:auto}
+.chip{background:rgba(11,13,31,.6);border:1px solid var(--line);color:var(--muted);border-radius:9px;font:700 12px var(--display);padding:7px 10px;letter-spacing:.06em}
+.panel{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px 16px;text-align:center;background:rgba(11,13,31,.55);overflow-y:auto}
+.logo{font:700 clamp(46px,13vw,66px)/1 var(--display);letter-spacing:.08em;margin:0;background:linear-gradient(180deg,#fff,#9fdcff);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 18px rgba(110,231,255,.35))}
+.tag{color:var(--muted);margin:0;max-width:30ch}
+.bank{font:700 20px var(--display);color:var(--flare)}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:100%;max-width:360px}
+.lv{display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 4px;border:1px solid var(--line);border-radius:12px;background:rgba(21,26,58,.85);color:var(--ink);font:700 18px var(--display)}
+.lv small{font-size:11px;letter-spacing:1px;color:var(--flare)}
+.lv small .off{color:rgba(143,151,201,.3)}
+.lv:disabled{opacity:.35;cursor:default}
+.lv.next{border-color:rgba(110,231,255,.6);box-shadow:0 0 14px rgba(110,231,255,.2)}
+.play{font:700 17px var(--display);letter-spacing:.16em;border:none;border-radius:999px;padding:15px 40px;background:var(--orbit);color:#00262e;box-shadow:0 0 26px rgba(110,231,255,.45)}
+.play:disabled{opacity:.45;box-shadow:none;cursor:default}
+.ghost{font:700 13px var(--display);letter-spacing:.1em;border-radius:999px;padding:10px 18px;background:transparent;color:var(--ink);border:1px solid var(--line)}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.how{color:var(--muted);font-size:13px;margin:0;max-width:32ch;line-height:1.5}
+.foot{font-size:12px;color:var(--muted);margin:0;max-width:36ch}
+.lobbychip{position:absolute;top:max(14px,env(safe-area-inset-top,0px));left:14px;font:700 12px var(--display);letter-spacing:.14em;color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:7px 14px;background:rgba(11,13,31,.4)}
+.title2{font:700 32px var(--display);letter-spacing:.08em;margin:0}
+.title2.win{color:var(--ok)}
+.bigstars{font-size:44px;letter-spacing:8px;color:var(--flare)}.bigstars .off{color:rgba(143,151,201,.25)}
+.tip{position:absolute;left:50%;bottom:max(22px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:4;font:600 13px var(--body);color:var(--muted);background:rgba(11,13,31,.7);border:1px solid var(--line);border-radius:999px;padding:8px 16px;pointer-events:none;white-space:nowrap}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="c" aria-label="Starshot: drag back and release to launch the probe toward the wormhole."></canvas>
+
+  <div class="hud" id="hud" hidden>
+    <div class="info"><span class="lvname" id="hName">1. FIRST LIGHT</span><span class="shots">SHOTS <b id="hShots">0</b> · PAR <b id="hPar">1</b></span></div>
+    <div class="btns"><button class="chip" id="resetBtn" type="button" title="Bring the probe back to where you last shot from">↺ RESET</button><button class="chip" id="menuBtn2" type="button" aria-label="Levels">☰</button></div>
+  </div>
+  <div class="tip" id="tip" hidden>Drag back anywhere, then let go</div>
+
+  <div class="panel" id="menu">
+    <a class="lobbychip" href="../" aria-label="Back to the lobby">‹ LOBBY</a>
+    <h1 class="logo">STARSHOT</h1>
+    <p class="tag">Slingshot your probe. Let gravity bend it into the wormhole.</p>
+    <div class="bank" id="mStars">★ 0</div>
+    <div class="grid" id="grid"></div>
+    <button class="play" id="playBtn" type="button">PLAY</button>
+    <div class="row"><button class="ghost" id="musicBtn" type="button">MUSIC ON</button><button class="ghost" id="soundBtn" type="button">SOUND ON</button></div>
+    <p class="foot" id="sync"></p>
+  </div>
+
+  <div class="panel" id="done" hidden>
+    <p class="title2 win" id="dTitle">SUNK!</p>
+    <div class="bigstars" id="dRate"></div>
+    <p class="how" id="dText"></p>
+    <div class="bank" id="dStars"></div>
+    <div class="row" id="dRow"></div>
+  </div>
+</div>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+
+// ---------- levels (a 400 x 700 field; planets pull, repulsors push, rocks bounce) ----------
+// p: planets {x,y,r, c:colour pair, ring, move:{ax,ay,sp} or orbit:{cx,cy,R,sp}}, bh: black holes, rep: repulsors, rocks: bumpers
+const PAL = {blue:['#7c9cff','#2b3a9e'], teal:['#7fe3ff','#1a6f8c'], rose:['#f7a8ff','#8a2a9e'], gold:['#ffd27a','#a86b0c'], ember:['#ff8a65','#b23c17'], mint:['#5ee0a0','#13704a']};
+const LEVELS = [
+  {name:'FIRST LIGHT',   par:1, start:[200,610], hole:[200,130], p:[]},
+  {name:'THE BEND',      par:2, start:[200,610], hole:[200,150], p:[{x:285,y:380,r:44,c:'blue'}]},
+  {name:'SWING BY',      par:2, start:[90,600],  hole:[310,140], p:[{x:250,y:400,r:46,c:'ember',ring:true}]},
+  {name:'SLALOM',        par:2, start:[200,620], hole:[200,110], p:[{x:130,y:470,r:36,c:'teal'},{x:270,y:290,r:36,c:'rose'}]},
+  {name:'EVENT HORIZON', par:2, start:[80,610],  hole:[320,120], p:[], bh:[{x:200,y:360}]},
+  {name:'DRIFTER',       par:2, start:[200,620], hole:[200,120], p:[{x:200,y:370,r:42,c:'mint',move:{ax:110,ay:0,sp:1.1}}]},
+  {name:'PUSHBACK',      par:2, start:[90,620],  hole:[310,120], p:[{x:110,y:250,r:34,c:'blue'}], rep:[{x:250,y:400}]},
+  {name:'ROCK GARDEN',   par:3, start:[200,630], hole:[200,110], p:[{x:310,y:380,r:40,c:'ember'}],
+    rocks:[{x:60,y:300,r:18},{x:110,y:300,r:18},{x:230,y:300,r:18},{x:200,y:470,r:16},{x:90,y:470,r:16}]},
+  {name:'BINARY',        par:3, start:[200,630], hole:[200,100], p:[{x:0,y:0,r:30,c:'teal',orbit:{cx:200,cy:350,R:80,sp:.9}},{x:0,y:0,r:30,c:'rose',orbit:{cx:200,cy:350,R:80,sp:.9,off:Math.PI}}]},
+  {name:'DARK SIDE',     par:3, start:[200,620], hole:[200,200], p:[{x:200,y:340,r:66,c:'gold',ring:true}]},
+  {name:'NEEDLE',        par:3, start:[200,630], hole:[200,90],  p:[{x:95,y:330,r:62,c:'blue'},{x:305,y:330,r:62,c:'gold'}], bh:[{x:200,y:190}]},
+  {name:'MOON GATE',     par:3, start:[200,630], hole:null, holeOrbit:{cx:200,cy:250,R:105,sp:.7}, p:[{x:200,y:250,r:50,c:'mint',ring:true}], rep:[{x:200,y:470}]},
+];
+const VW = 400, VH = 700;
+
+// ---------- progress (this device; also the cloud for logged-in pilots) ----------
+const KEY = 'starshotData';
+function clean(o){ o = o || {}; const r = {}; for (let i=1;i<=LEVELS.length;i++){ const v = Math.floor(+(o.rates && o.rates[i]) || 0); if (v>0) r[i] = Math.min(3, v); }
+  const n = k => Math.max(0, Math.floor(+o[k] || 0)); return {rates:r, stars:n('stars'), shots:n('shots'), sunk:n('sunk'), v:n('v')}; }
+let store = {}; try { store = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(e){ store = {}; }
+let prog = clean(store.guest), uid = null, fb = null, authReady = false, cloudTimer = null;
+function writeLocal(){ try { localStorage.setItem(KEY, JSON.stringify(store)); } catch(e){} }
+function persist(){
+  prog.v++; if (uid) store.cache = {uid, ...prog}; else store.guest = {...prog}; writeLocal();
+  if (uid && fb){ clearTimeout(cloudTimer); cloudTimer = setTimeout(() => { fb.F.setDoc(fb.F.doc(fb.db,'users',uid), {starshot:JSON.parse(JSON.stringify(prog))}, {merge:true}).then(()=>{ $('sync').textContent = 'Saved to your account.'; }, ()=>{}); }, 1000); }
+}
+const FB_BASE = 'https://www.gstatic.com/firebasejs/10.12.2/';
+const FIREBASE_CONFIG = {apiKey:"AIzaSyDHAesr359PoFBoetJNEQ9pIZX8kW9MgKc", authDomain:"starhop-79786.firebaseapp.com", projectId:"starhop-79786",
+  storageBucket:"starhop-79786.firebasestorage.app", messagingSenderId:"529600027715", appId:"1:529600027715:web:f4234e0e5740eaf06f08f6"};
+const APP_CHECK_SITE_KEY = '6LfGNzQuAAAAADR39HKyMh_W_PWwpLrhKdduAM2I';
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')), ms))]);
+function setReady(){ authReady = true; refreshMenu(); }
+setTimeout(()=>{ if (!authReady){ $('sync').textContent = 'Your account is taking a while: progress is saved on this device for now.'; setReady(); } }, 8000);
+async function initAccount(){
+  try {
+    const [appM, A, F, C] = await withTimeout(Promise.all([import(FB_BASE+'firebase-app.js'), import(FB_BASE+'firebase-auth.js'),
+      import(FB_BASE+'firebase-firestore.js'), import(FB_BASE+'firebase-app-check.js').catch(()=>null)]), 15000);
+    const app = appM.initializeApp(FIREBASE_CONFIG);
+    const reach = await Promise.race([fetch('https://www.google.com/recaptcha/enterprise.js',{mode:'no-cors',cache:'force-cache'}).then(()=>true,()=>false), new Promise(r=>setTimeout(()=>r(false),4000))]);
+    if (C && reach){ try { C.initializeAppCheck(app, {provider:new C.ReCaptchaEnterpriseProvider(APP_CHECK_SITE_KEY), isTokenAutoRefreshEnabled:true}); } catch(e){} }
+    fb = {A, F, auth:A.getAuth(app), db:F.getFirestore(app)};
+  } catch(e){ $('sync').textContent = 'Playing offline: progress is saved on this device.'; setReady(); return; }
+  fb.A.onAuthStateChanged(fb.auth, async user => {
+    if (state==='play') return;
+    if (!user){ uid = null; prog = clean(store.guest); $('sync').textContent = 'Playing as a guest. Log in from the lobby to save to your account.'; setReady(); return; }
+    try {
+      const snap = await withTimeout(fb.F.getDoc(fb.F.doc(fb.db,'users',user.uid)), 10000);
+      if (!snap.exists() || !snap.data().callsign){ $('sync').textContent = 'Finish creating your pilot in the lobby to save progress.'; setReady(); return; }
+      uid = user.uid;
+      const cloud = clean(snap.data().starshot), cache = store.cache && store.cache.uid===uid ? clean(store.cache) : null;
+      prog = cache && cache.v > cloud.v ? cache : cloud; store.cache = {uid, ...prog}; writeLocal();
+      if (cache && cache.v > cloud.v){ prog.v--; persist(); }
+      $('sync').textContent = `Playing as ${String(snap.data().callsign).slice(0,16)}: progress saves to your account.`;
+      setReady();
+    } catch(e){ $('sync').textContent = 'Couldn’t reach your account. Progress is saved on this device.'; setReady(); }
+  });
+}
+
+// ---------- sound ----------
+let actx = null, muted = !!store.muted, musicOn = store.musicOn !== false, audioReady = false, bus = null;
+function audio(){ if (!actx){ actx = new (window.AudioContext||window.webkitAudioContext)(); bus = actx.createGain(); bus.gain.value = .9; bus.connect(actx.destination); } if (actx.state==='suspended') actx.resume(); return actx; }
+function tone(f, d, type, vol, slide, at){
+  if (muted || !audioReady) return;
+  try { const a = audio(), t = a.currentTime + (at||0), o = a.createOscillator(), g = a.createGain();
+    o.type = type||'sine'; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f+slide), t+d);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t+.01); g.gain.exponentialRampToValueAtTime(.0001, t+d);
+    o.connect(g).connect(bus); o.start(t); o.stop(t+d+.03); } catch(e){}
+}
+const SFX = {
+  shoot: p => { tone(240 + p*500, .22, 'triangle', .05, 380); tone(120, .2, 'sine', .05, -40); },
+  crash: () => { tone(160, .4, 'sawtooth', .05, -100); tone(80, .5, 'square', .03, -40, .05); },
+  bounce:() => tone(520, .08, 'square', .03, -200),
+  sink:  () => [523,659,784,1047,1319].forEach((f,i)=>tone(f,.3,'triangle',.05,0,i*.07)),
+  click: () => tone(880,.05,'triangle',.03),
+};
+const mus = {g:null, f:null, d:null, timer:null, step:0, next:0, on:false};
+const CH = [[0,4,7,11],[-3,0,4,9],[-5,-1,2,7],[-7,-3,0,4]], mtof = m => 440*Math.pow(2,(m-69)/12);
+function startMusic(){
+  if (!musicOn || !audioReady || mus.on) return;
+  try { const a = audio();
+    if (!mus.g){ mus.g = a.createGain(); mus.g.gain.value = 0; mus.f = a.createBiquadFilter(); mus.f.type='lowpass'; mus.f.frequency.value = 1600;
+      mus.d = a.createDelay(1.5); const fbk = a.createGain(); fbk.gain.value = .4; mus.d.delayTime.value = .6; mus.d.connect(fbk).connect(mus.d); mus.d.connect(mus.f); mus.f.connect(mus.g).connect(a.destination); }
+    mus.on = true; mus.next = a.currentTime + .1; mus.g.gain.setTargetAtTime(.45, a.currentTime, 1.2); mus.timer = setInterval(musTick, 60); } catch(e){}
+}
+function stopMusic(){ if (!mus.on) return; mus.on = false; clearInterval(mus.timer); try { mus.g.gain.setTargetAtTime(0, actx.currentTime, .3); } catch(e){} }
+function mnote(f, t, d, type, vol, echo){ const o = actx.createOscillator(), g = actx.createGain(); o.type = type; o.frequency.value = f;
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(.8, d*.25)); g.gain.exponentialRampToValueAtTime(.0001, t+d);
+  o.connect(g); g.connect(mus.f); if (echo) g.connect(mus.d); o.start(t); o.stop(t+d+.05); }
+function musTick(){
+  if (!mus.on) return;
+  const e = 60/76/2, root = 57;
+  while (mus.next < actx.currentTime + .3){
+    const t = mus.next, st = mus.step, ch = CH[Math.floor(st/16)%4];
+    if (st%16===0) for (const iv of ch) mnote(mtof(root+iv), t, e*16, 'sine', .015, false);
+    if (st%8===0) mnote(mtof(root+ch[0]-12), t, e*8, 'triangle', .035, false);
+    if (st%3===0) mnote(mtof(root+12+ch[st%4]), t, .5, 'sine', .012, true);
+    mus.next += e; mus.step++;
+  }
+}
+function firstGesture(){ audioReady = true; try { audio(); } catch(e){} startMusic(); }
+addEventListener('pointerdown', firstGesture, {once:true}); addEventListener('keydown', firstGesture, {once:true});
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopMusic(); else startMusic(); });
+
+// ---------- layout: the 400 x 700 field is scaled to fit the screen ----------
+const cv = $('c'), ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1, S = 1, OX = 0, OY = 0, backdrop = null;
+function resize(){
+  const r = cv.getBoundingClientRect(); DPR = Math.min(2, devicePixelRatio||1); W = r.width; H = r.height;
+  cv.width = Math.round(W*DPR); cv.height = Math.round(H*DPR);
+  const top = 58, bottom = 40; S = Math.min(W/VW, (H-top-bottom)/VH); OX = (W - VW*S)/2; OY = top + ((H-top-bottom) - VH*S)/2;
+  backdrop = document.createElement('canvas'); backdrop.width = cv.width; backdrop.height = cv.height;
+  const b = backdrop.getContext('2d'); b.scale(DPR, DPR);
+  const g = b.createRadialGradient(W/2, 0, 0, W/2, 0, Math.max(W,H)*1.1); g.addColorStop(0,'#1d2456'); g.addColorStop(.55,'#10142f'); g.addColorStop(1,'#080a18');
+  b.fillStyle = g; b.fillRect(0,0,W,H);
+}
+addEventListener('resize', resize);
+const X = v => OX + v*S, Y = v => OY + v*S;
+const bgStars = [0,1,2].map(l => Array.from({length:[70,40,16][l]}, () => ({x:Math.random(), y:Math.random(), tw:Math.random()*6, s:[.8,1.3,2][l], sp:[2,4,8][l]})));
+const nebulas = Array.from({length:3}, (_,i) => ({x:Math.random(), y:Math.random(), r:.35+Math.random()*.3, rgb:['110,231,255','192,132,252','255,207,90'][i], ph:Math.random()*6}));
+function drawScenery(){
+  if (backdrop) ctx.drawImage(backdrop, 0, 0, W, H);
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (const n of nebulas){ const x = (n.x + Math.sin(time*.03+n.ph)*.05)*W, y = (n.y + Math.cos(time*.025+n.ph)*.05)*H, r = n.r*Math.max(W,H);
+    const g = ctx.createRadialGradient(x,y,0,x,y,r); g.addColorStop(0,`rgba(${n.rgb},.06)`); g.addColorStop(1,`rgba(${n.rgb},0)`); ctx.fillStyle = g; ctx.fillRect(x-r,y-r,r*2,r*2); }
+  ctx.restore();
+  bgStars.forEach(layer => { for (const s of layer){ const y = ((s.y*H + time*s.sp) % (H+4)) - 2, a = .3 + .45*Math.sin(time*1.6 + s.tw);
+    ctx.fillStyle = `rgba(233,236,255,${Math.max(.08,a)})`; ctx.fillRect(s.x*W, y, s.s, s.s); } });
+}
+
+// ---------- game state ----------
+let state = 'menu', time = 0, lvIdx = 0, L = null, shots = 0, lt = 0;
+let probe = null, from = null, drag = null, trailPts = [], parts = [], sinking = 0, flightT = 0;
+const G = 3900;                 // gravity strength (planet pull = G * r² / d²)
+const BH_G = 26000, REP_G = 14000, VMAX = 520, PULL = 150;
+
+function planetsAt(t){
+  return L.p.map(p => {
+    let x = p.x, y = p.y;
+    if (p.move){ x = p.x + Math.sin(t*p.move.sp)*p.move.ax; y = p.y + Math.sin(t*p.move.sp)*p.move.ay; }
+    if (p.orbit){ const a = t*p.orbit.sp + (p.orbit.off||0); x = p.orbit.cx + Math.cos(a)*p.orbit.R; y = p.orbit.cy + Math.sin(a)*p.orbit.R; }
+    return {...p, x, y};
+  });
+}
+function holeAt(t){ if (L.holeOrbit){ const o = L.holeOrbit, a = t*o.sp; return {x:o.cx + Math.cos(a)*o.R, y:o.cy + Math.sin(a)*o.R}; } return {x:L.hole[0], y:L.hole[1]}; }
+function accel(x, y, t){
+  let ax = 0, ay = 0;
+  for (const p of planetsAt(t)){ const dx = p.x-x, dy = p.y-y, d2 = Math.max(dx*dx+dy*dy, p.r*p.r), d = Math.sqrt(d2), f = G*p.r*p.r/1600/d2*40; ax += dx/d*f; ay += dy/d*f; }
+  for (const b of L.bh||[]){ const dx = b.x-x, dy = b.y-y, d2 = Math.max(dx*dx+dy*dy, 100), d = Math.sqrt(d2), f = BH_G*40/d2; ax += dx/d*f; ay += dy/d*f; }
+  for (const r of L.rep||[]){ const dx = x-r.x, dy = y-r.y, d2 = Math.max(dx*dx+dy*dy, 400), d = Math.sqrt(d2), f = REP_G*40/d2; ax += dx/d*f; ay += dy/d*f; }
+  return [ax, ay];
+}
+function startLevel(i){
+  lvIdx = i; L = LEVELS[i]; shots = 0; lt = 0; sinking = 0;
+  probe = {x:L.start[0], y:L.start[1], vx:0, vy:0, moving:false}; from = {x:probe.x, y:probe.y}; trailPts = []; parts = []; drag = null;
+  state = 'play'; for (const id of ['menu','done']) $(id).hidden = true; $('hud').hidden = false;
+  $('tip').hidden = !(i===0 && !prog.rates[1]);
+  updateHud(); startMusic();
+}
+function shoot(vx, vy){
+  if (probe.moving || state!=='play') return;
+  shots++; probe.vx = vx; probe.vy = vy; probe.moving = true; flightT = 0; from = {x:probe.x, y:probe.y}; trailPts = [];
+  SFX.shoot(Math.min(1, Math.hypot(vx,vy)/VMAX)); $('tip').hidden = true; updateHud();
+}
+function resetProbe(fx){
+  if (fx) { burst(probe.x, probe.y, '255,93,122', 26, 180); SFX.crash(); }
+  probe = {x:from.x, y:from.y, vx:0, vy:0, moving:false}; trailPts = [];
+}
+
+// ---------- update ----------
+function update(dt){
+  time += dt;
+  for (const p of parts){ p.x += p.vx*dt; p.y += p.vy*dt; p.vx *= 1-2*dt; p.vy *= 1-2*dt; p.life -= dt; }
+  parts = parts.filter(p => p.life > 0);
+  if (state!=='play') return;
+  lt += dt;
+  if (sinking > 0){ sinking -= dt; const h = holeAt(lt); probe.x += (h.x-probe.x)*Math.min(1, dt*8); probe.y += (h.y-probe.y)*Math.min(1, dt*8); if (sinking <= 0) levelDone(); return; }
+  if (!probe.moving) return;
+  flightT += dt;
+  // a few small steps per frame keep fast shots and close fly-bys accurate
+  const steps = 6, h = dt/steps;
+  for (let k=0;k<steps;k++){
+    const t = lt - dt + h*(k+1), [ax, ay] = accel(probe.x, probe.y, t);
+    probe.vx += ax*h; probe.vy += ay*h; probe.x += probe.vx*h; probe.y += probe.vy*h;
+    for (const p of planetsAt(t)) if (Math.hypot(probe.x-p.x, probe.y-p.y) < p.r + 5){ resetProbe(true); return; }
+    for (const b of L.bh||[]) if (Math.hypot(probe.x-b.x, probe.y-b.y) < 14){ resetProbe(true); return; }
+    for (const r of L.rocks||[]){ const dx = probe.x-r.x, dy = probe.y-r.y, d = Math.hypot(dx,dy);
+      if (d < r.r + 5 && d > 0){ const nx = dx/d, ny = dy/d, dot = probe.vx*nx + probe.vy*ny; if (dot < 0){ probe.vx -= 1.8*dot*nx; probe.vy -= 1.8*dot*ny; probe.vx *= .85; probe.vy *= .85; SFX.bounce(); }
+        probe.x = r.x + nx*(r.r+5.5); probe.y = r.y + ny*(r.r+5.5); } }
+    const ho = holeAt(t);
+    if (Math.hypot(probe.x-ho.x, probe.y-ho.y) < 23){ sinking = .45; probe.moving = false; SFX.sink(); burst(ho.x, ho.y, '192,132,252', 30, 160); return; }
+  }
+  if (trailPts.length === 0 || Math.hypot(probe.x-trailPts[trailPts.length-1].x, probe.y-trailPts[trailPts.length-1].y) > 4) trailPts.push({x:probe.x, y:probe.y});
+  if (trailPts.length > 120) trailPts.shift();
+  // lost in space: off the field, or drifting too long
+  if (probe.x < -90 || probe.x > VW+90 || probe.y < -90 || probe.y > VH+90 || flightT > 14){ SFX.crash(); resetProbe(false); }
+}
+function burst(x, y, rgb, n, sp){ for (let i=0;i<n;i++){ const a = Math.random()*6.28, v = (.3+Math.random()*.7)*sp; parts.push({x, y, vx:Math.cos(a)*v, vy:Math.sin(a)*v, life:.4+Math.random()*.5, max:.9, rgb}); } }
+
+// predicted path while aiming: only the first part, so you still have to read the gravity
+function predict(vx, vy){
+  let x = probe.x, y = probe.y, t = lt; const pts = [], h = 1/60;
+  for (let i=0;i<46;i++){
+    for (let k=0;k<3;k++){ const [ax, ay] = accel(x, y, t); vx += ax*h/3; vy += ay*h/3; x += vx*h/3; y += vy*h/3; t += h/3; }
+    if (planetsAt(t).some(p => Math.hypot(x-p.x, y-p.y) < p.r + 4)) break;
+    pts.push({x, y});
+  }
+  return pts;
+}
+
+// ---------- drawing ----------
+function sphere(x, y, r, c){
+  const [a, b] = PAL[c] || PAL.blue, g = ctx.createRadialGradient(x-r*.4, y-r*.4, r*.15, x, y, r); g.addColorStop(0,a); g.addColorStop(1,b);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.clip(); ctx.fillStyle = 'rgba(255,255,255,.12)';
+  for (let i=-1;i<=1;i++) ctx.fillRect(x-r, y + i*r*.45 + Math.sin(time*.6+i)*2, r*2, r*.12);
+  ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.arc(x+r*.35,y+r*.35,r*1.05,0,Math.PI*2); ctx.arc(x-r*.2,y-r*.2,r*1.1,0,Math.PI*2,true); ctx.fill();
+  ctx.restore();
+}
+function draw(){
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  drawScenery();
+  if (!L || state==='menu') return;
+  // the playfield border, faint
+  ctx.strokeStyle = 'rgba(143,151,201,.12)'; ctx.lineWidth = 1; ctx.setLineDash([4,8]); ctx.strokeRect(X(0), Y(0), VW*S, VH*S); ctx.setLineDash([]);
+  // gravity wells: faint rings around each planet
+  for (const p of planetsAt(lt)){ for (let k=1;k<=2;k++){ ctx.strokeStyle = `rgba(143,151,201,${.12/k})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(X(p.x), Y(p.y), (p.r + 28*k)*S, 0, Math.PI*2); ctx.stroke(); } }
+  // repulsors: blue-white pulsing stars that push
+  for (const r of L.rep||[]){ const pu = .5 + .5*Math.sin(time*3);
+    for (let k=0;k<3;k++){ const rr = ((time*30 + k*25) % 75); ctx.strokeStyle = `rgba(127,227,255,${.5*(1-rr/75)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(X(r.x), Y(r.y), (10+rr)*S, 0, Math.PI*2); ctx.stroke(); }
+    const g = ctx.createRadialGradient(X(r.x), Y(r.y), 0, X(r.x), Y(r.y), 16*S); g.addColorStop(0,'#ffffff'); g.addColorStop(.5,`rgba(127,227,255,${.7+pu*.3})`); g.addColorStop(1,'rgba(127,227,255,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X(r.x), Y(r.y), 16*S, 0, Math.PI*2); ctx.fill(); }
+  // black holes
+  for (const b of L.bh||[]){ ctx.save(); ctx.translate(X(b.x), Y(b.y));
+    ctx.strokeStyle = 'rgba(255,140,40,.4)'; ctx.lineWidth = 2; ctx.setLineDash([10,10]); ctx.beginPath(); ctx.arc(0,0,90*S,0,Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
+    const g = ctx.createRadialGradient(0,0,6*S,0,0,30*S); g.addColorStop(0,'#000'); g.addColorStop(.45,'rgba(255,140,66,.55)'); g.addColorStop(1,'rgba(255,140,66,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0,0,30*S,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,207,90,.8)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(0,0,22*S,7*S,time*.8,0,Math.PI*2); ctx.stroke(); ctx.restore(); }
+  // asteroid bumpers
+  for (const r of L.rocks||[]){ ctx.save(); ctx.translate(X(r.x), Y(r.y)); ctx.rotate(time*.3 + r.x);
+    const g = ctx.createRadialGradient(-r.r*.35*S,-r.r*.35*S,1,0,0,r.r*S); g.addColorStop(0,'#c9b49c'); g.addColorStop(1,'#6e5c4e'); ctx.fillStyle = g;
+    ctx.beginPath(); [.95,.82,1,.86,.98,.8,.93,.88].forEach((m,i)=>{ const q = i/8*Math.PI*2; ctx.lineTo(Math.cos(q)*r.r*m*S, Math.sin(q)*r.r*m*S); }); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(40,30,25,.35)'; ctx.beginPath(); ctx.arc(r.r*.25*S, -r.r*.2*S, r.r*.22*S, 0, Math.PI*2); ctx.fill(); ctx.restore(); }
+  // planets
+  for (const p of planetsAt(lt)){ sphere(X(p.x), Y(p.y), p.r*S, p.c);
+    if (p.ring){ ctx.strokeStyle = 'rgba(233,236,255,.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(X(p.x), Y(p.y), p.r*1.6*S, p.r*.45*S, -.35, 0, Math.PI*2); ctx.stroke(); } }
+  // the wormhole you aim for
+  const ho = holeAt(lt);
+  ctx.save(); ctx.translate(X(ho.x), Y(ho.y)); ctx.globalCompositeOperation = 'lighter';
+  const wg = ctx.createRadialGradient(0,0,0,0,0,26*S); wg.addColorStop(0,'rgba(192,132,252,.7)'); wg.addColorStop(1,'rgba(192,132,252,0)'); ctx.fillStyle = wg; ctx.beginPath(); ctx.arc(0,0,26*S,0,Math.PI*2); ctx.fill();
+  for (let k=0;k<3;k++){ ctx.rotate(time*(1.6+k*.5)); ctx.strokeStyle = `rgba(${k%2?'110,231,255':'192,132,252'},.85)`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0,0,(7+k*5)*S,0,Math.PI*1.3); ctx.stroke(); }
+  ctx.restore();
+  // aiming: the slingshot band and the predicted path
+  if (drag && !probe.moving){
+    const [vx, vy] = dragVel(); const pts = predict(vx, vy);
+    pts.forEach((p,i)=>{ if (i%2) return; const k = 1 - i/pts.length; ctx.fillStyle = `rgba(233,236,255,${.15 + .7*k})`; ctx.beginPath(); ctx.arc(X(p.x), Y(p.y), (1.2 + 1.8*k)*S, 0, Math.PI*2); ctx.fill(); });
+    const pw = Math.min(1, Math.hypot(vx, vy)/VMAX);
+    ctx.strokeStyle = `rgba(${pw > .85 ? '255,93,122' : '255,207,90'},.8)`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(X(probe.x), Y(probe.y)); ctx.lineTo(X(probe.x) - vx/VMAX*PULL*S*.6, Y(probe.y) - vy/VMAX*PULL*S*.6); ctx.stroke();
+  }
+  // the probe's trail and the probe
+  ctx.lineCap = 'round';
+  for (let i=1;i<trailPts.length;i++){ const k = i/trailPts.length; ctx.strokeStyle = `rgba(110,231,255,${k*.6})`; ctx.lineWidth = (1 + k*3)*S; ctx.beginPath(); ctx.moveTo(X(trailPts[i-1].x), Y(trailPts[i-1].y)); ctx.lineTo(X(trailPts[i].x), Y(trailPts[i].y)); ctx.stroke(); }
+  if (!(sinking > 0 && sinking < .2)){
+    const px = X(probe.x), py = Y(probe.y), sc = sinking > 0 ? sinking/.45 : 1;
+    const g = ctx.createRadialGradient(px, py, 0, px, py, 14*S*sc); g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(.4,'rgba(170,240,255,.7)'); g.addColorStop(1,'rgba(110,231,255,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, 14*S*sc, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px, py, 5*S*sc, 0, Math.PI*2); ctx.fill();
+  }
+  // start pad
+  if (!probe.moving && Math.hypot(probe.x-from.x, probe.y-from.y) < 1){ ctx.strokeStyle = 'rgba(110,231,255,.35)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(X(from.x), Y(from.y), 12*S + Math.sin(time*3)*2, 0, Math.PI*2); ctx.stroke(); }
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (const p of parts){ const k = Math.min(1, p.life/p.max); ctx.fillStyle = `rgba(${p.rgb},${k})`; ctx.beginPath(); ctx.arc(X(p.x), Y(p.y), (1.5+k*1.5)*S, 0, Math.PI*2); ctx.fill(); }
+  ctx.restore();
+}
+
+// ---------- flow ----------
+function rating(){ return shots <= L.par ? 3 : shots <= L.par + 1 ? 2 : 1; }
+function levelDone(){
+  state = 'done'; $('hud').hidden = true;
+  const r = rating(), prev = prog.rates[lvIdx+1] || 0, gain = Math.max(0, r - prev)*5 + r;
+  prog.rates[lvIdx+1] = Math.max(prev, r); prog.stars += gain; prog.shots += shots; prog.sunk++; persist();
+  $('dTitle').textContent = shots === 1 ? 'HOLE IN ONE!' : shots < L.par ? 'UNDER PAR!' : shots === L.par ? 'ON PAR!' : 'SUNK!';
+  $('dRate').innerHTML = [1,2,3].map(k => k<=r ? '★' : '<span class="off">★</span>').join('');
+  $('dText').textContent = `${L.name} in ${shots} shot${shots===1?'':'s'} · par ${L.par}`;
+  $('dStars').textContent = `+★ ${gain}`;
+  const row = $('dRow'); row.textContent = '';
+  const b = (cls, t, fn) => { const e = document.createElement('button'); e.type='button'; e.className=cls; e.textContent=t; e.addEventListener('click', ()=>{ SFX.click(); fn(); }); row.append(e); };
+  if (lvIdx+1 < LEVELS.length) b('play', 'NEXT', ()=>startLevel(lvIdx+1));
+  b('ghost', 'RETRY', ()=>startLevel(lvIdx)); b('ghost', 'LEVELS', showMenu);
+  $('done').hidden = false; refreshMenu();
+}
+function showMenu(){ state = 'menu'; L = null; for (const id of ['done','hud','tip']) $(id).hidden = true; $('menu').hidden = false; refreshMenu(); }
+function updateHud(){ $('hName').textContent = `${lvIdx+1}. ${L.name}`; $('hShots').textContent = shots; $('hPar').textContent = L.par; }
+const open = i => i===0 || (prog.rates[i] || 0) > 0;
+function refreshMenu(){
+  $('mStars').textContent = '★ ' + prog.stars.toLocaleString('en-US');
+  const grid = $('grid'); grid.textContent = '';
+  let next = LEVELS.findIndex((_,i) => !prog.rates[i+1]); if (next < 0) next = LEVELS.length-1;
+  LEVELS.forEach((lv, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'lv' + (i===next ? ' next' : ''); b.disabled = !open(i) || !authReady;
+    const r = prog.rates[i+1] || 0; b.innerHTML = `${i+1}<small>${[1,2,3].map(k => k<=r ? '★' : '<span class="off">★</span>').join('')}</small>`;
+    b.title = lv.name; b.addEventListener('click', () => { SFX.click(); startLevel(i); }); grid.append(b);
+  });
+  $('playBtn').disabled = !authReady; $('playBtn').textContent = prog.sunk ? `PLAY ${next+1}` : 'PLAY';
+  $('playBtn').onclick = () => { SFX.click(); startLevel(next); };
+  if (!authReady) $('sync').textContent = 'Connecting to your account…';
+  $('soundBtn').textContent = muted ? 'SOUND OFF' : 'SOUND ON'; $('musicBtn').textContent = musicOn ? 'MUSIC ON' : 'MUSIC OFF';
+}
+
+// ---------- input: drag back anywhere, let go to shoot ----------
+const toField = e => { const r = cv.getBoundingClientRect(); return {x:(e.clientX - r.left - OX)/S, y:(e.clientY - r.top - OY)/S}; };
+function dragVel(){ const dx = drag.x0 - drag.x, dy = drag.y0 - drag.y, d = Math.hypot(dx, dy), k = Math.min(d, PULL)/PULL;
+  return d < 1 ? [0,0] : [dx/d*k*VMAX, dy/d*k*VMAX]; }
+cv.addEventListener('pointerdown', e => { e.preventDefault(); if (state!=='play' || probe.moving || sinking > 0) return; const p = toField(e); drag = {x0:p.x, y0:p.y, x:p.x, y:p.y}; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => { if (!drag) return; const p = toField(e); drag.x = p.x; drag.y = p.y; });
+cv.addEventListener('pointerup', () => { if (!drag) return; const [vx, vy] = dragVel(), d = Math.hypot(drag.x0-drag.x, drag.y0-drag.y); drag = null; if (d > 12) shoot(vx, vy); });
+cv.addEventListener('pointercancel', () => { drag = null; });
+$('resetBtn').addEventListener('click', () => { SFX.click(); if (state==='play' && probe.moving) resetProbe(false); });
+$('menuBtn2').addEventListener('click', () => { SFX.click(); showMenu(); });
+$('soundBtn').addEventListener('click', () => { muted = !muted; store.muted = muted; writeLocal(); refreshMenu(); SFX.click(); });
+$('musicBtn').addEventListener('click', () => { musicOn = !musicOn; store.musicOn = musicOn; writeLocal(); if (musicOn) startMusic(); else stopMusic(); refreshMenu(); });
+addEventListener('keydown', e => { if (e.code==='KeyR' && state==='play' && probe.moving) resetProbe(false); if (e.code==='Escape' && state==='play') showMenu(); });
+
+// ---------- boot ----------
+resize(); refreshMenu(); initAccount();
+let lastT = performance.now();
+function frame(now){
+  const dt = Math.min(.05, (now-lastT)/1000); lastT = now;
+  try { update(dt); draw(); } catch(err){ console.error(err); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
