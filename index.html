@@ -99,11 +99,15 @@ footer a{color:var(--muted)}
         <span class="go">PLAY</span>
       </div>
     </a></div>
-    <div class="world"><div class="wstars"></div>
-    <div class="card locked" aria-label="Coming soon">
-      <div class="art"><span class="tag">COMING SOON</span><span class="q">?</span></div>
-      <div class="body"><h2>???</h2><p>A new world is being built.</p></div>
-    </div></div>
+    <div class="world"><div class="wstars" title="Halo stars"><span id="haloStars">★ 0</span><small>HALO STARS</small></div>
+    <a class="card" href="halo/" aria-label="Play Halo">
+      <div class="art"><span class="tag">NEW</span><canvas id="haloArt"></canvas></div>
+      <div class="body">
+        <h2>HALO</h2>
+        <p>Fly a comet and loop its glowing tail around stardust, asteroids and hunters to capture them. Bigger loops, bigger combos.</p>
+        <span class="go">PLAY</span>
+      </div>
+    </a></div>
     <div class="world"><div class="wstars"></div>
     <div class="card locked" aria-label="Coming soon">
       <div class="art"><span class="tag">COMING SOON</span><span class="q">?</span></div>
@@ -142,6 +146,9 @@ try {
   const fmt = n => '★ ' + (Math.round(Math.max(0, +n || 0)*100)/100).toLocaleString('en-US', {maximumFractionDigits:2});
   document.getElementById('hopStars').textContent = fmt(stars);
   document.getElementById('sgStars').textContent = fmt(sgProg.stars);
+  let hd = {}; try { hd = JSON.parse(localStorage.getItem('haloData') || '{}') || {}; } catch(e){}
+  const hProg = st.signedIn ? (hd.cache && hd.cache.uid===st.signedIn ? hd.cache : {}) : (hd.guest || {});
+  document.getElementById('haloStars').textContent = fmt(hProg.stars);
 } catch(e){}
 }
 showMe();
@@ -171,7 +178,8 @@ addEventListener('resize', size); size();
 // Starhop preview: a planet with an orbiting ship and a second planet above
 const art = document.getElementById('hopArt'), ac = art.getContext('2d');
 const sgArt = document.getElementById('sgArt'), gc = sgArt.getContext('2d');
-function artSize(){ for (const c of [art, sgArt]){ const r = c.getBoundingClientRect(); c.width = r.width*DPR; c.height = r.height*DPR; } }
+const haloArt = document.getElementById('haloArt'), hc = haloArt.getContext('2d');
+function artSize(){ for (const c of [art, sgArt, haloArt]){ const r = c.getBoundingClientRect(); c.width = r.width*DPR; c.height = r.height*DPR; } }
 addEventListener('resize', artSize); artSize();
 
 function bandPlanet(c, x, y, r, a, b, tt){
@@ -224,10 +232,32 @@ function frame(now){
   ac.fillStyle='rgba(110,231,255,.25)'; ac.beginPath(); ac.arc(0,0,11,0,Math.PI*2); ac.fill();
   ac.fillStyle='#e9ecff'; ac.beginPath(); ac.moveTo(9,0); ac.lineTo(-6,-6); ac.lineTo(-3,0); ac.lineTo(-6,6); ac.closePath(); ac.fill();
   ac.restore();
-  drawGuard();
+  drawGuard(); drawHalo();
   requestAnimationFrame(frame);
 }
 // Starguard preview: drones walking a lane, a tower firing at them, the station at the end
+// Halo card: a comet flying a loop around a cluster of stardust, its tail closing into a halo
+function drawHalo(){
+  const w = haloArt.width/DPR, h = haloArt.height/DPR;
+  hc.setTransform(DPR,0,0,DPR,0,0); hc.clearRect(0,0,w,h);
+  for (let i=0;i<22;i++){ hc.fillStyle = `rgba(233,236,255,${.2+.3*Math.sin(t*1.3+i)})`; hc.fillRect((i*67.1)%w, (i*29.7)%h, 1.2, 1.2); }
+  const cx = w*.5, cy = h*.52, rx = Math.min(w*.3, 70), ry = h*.32, sp = 1.5;
+  const pos = a => [cx + Math.cos(a)*rx*(1+.08*Math.sin(a*3)), cy + Math.sin(a)*ry];
+  // stardust inside the loop
+  for (let k=0;k<4;k++){ const x = cx + [-14,12,-4,18][k], y = cy + [-6,8,14,-12][k], s = 4 + 1.5*Math.sin(t*4+k);
+    hc.save(); hc.translate(x, y); hc.rotate(t*.6+k); hc.fillStyle = k===1 ? '#ffcf5a' : '#fff3c4'; hc.beginPath();
+    for (let j=0;j<8;j++){ const q = j/8*Math.PI*2, rr = j%2 ? s*.32 : s; hc.lineTo(Math.cos(q)*rr, Math.sin(q)*rr); } hc.closePath(); hc.fill(); hc.restore(); }
+  // an asteroid drifting outside
+  hc.fillStyle = '#9a8572'; hc.beginPath(); [.95,.8,1,.85,.98,.78,.92,.86].forEach((m,i)=>{ const q = i/8*Math.PI*2 + t*.5; hc.lineTo(w*.85 + Math.cos(q)*9*m, h*.25 + Math.sin(q)*9*m); }); hc.closePath(); hc.fill();
+  // the tail: three-quarters of the loop behind the comet, fading out
+  const head = t*sp, steps = 60;
+  hc.lineCap = 'round';
+  for (let i=1;i<=steps;i++){ const a0 = head - (i-1)/steps*Math.PI*1.75, a1 = head - i/steps*Math.PI*1.75, k = 1 - i/steps;
+    const [x0,y0] = pos(a0), [x1,y1] = pos(a1); hc.strokeStyle = `rgba(110,231,255,${.12 + k*.6})`; hc.lineWidth = 1.5 + k*4; hc.beginPath(); hc.moveTo(x0,y0); hc.lineTo(x1,y1); hc.stroke(); }
+  const [hx, hy] = pos(head);
+  const g = hc.createRadialGradient(hx,hy,0,hx,hy,15); g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(.35,'rgba(170,240,255,.8)'); g.addColorStop(1,'rgba(110,231,255,0)');
+  hc.fillStyle = g; hc.beginPath(); hc.arc(hx,hy,15,0,Math.PI*2); hc.fill(); hc.fillStyle = '#fff'; hc.beginPath(); hc.arc(hx,hy,4.5,0,Math.PI*2); hc.fill();
+}
 // Starguard card: the stardust lane, the wormhole, planet towers, drones and the station planet
 const DUST = Array.from({length:40}, () => ({o:Math.random(), side:(Math.random()-.5)*16, sp:.04+Math.random()*.05, tw:Math.random()*6}));
 function guardTower(c, x, y, r, hi, lo, ang, kind, ranks){
