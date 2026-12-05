@@ -74,6 +74,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--flare);outline-offs
 .panel{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px 16px;text-align:center;background:rgba(11,13,31,.55);overflow-y:auto}
 .logo{font:700 clamp(40px,12vw,58px)/1 var(--display);letter-spacing:.06em;margin:0;background:linear-gradient(180deg,#fff,#9fdcff);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 18px rgba(110,231,255,.35))}
 .tag{color:var(--muted);margin:0;max-width:32ch}
+.bank.cred{color:#ffcf5a;text-shadow:0 0 16px rgba(255,207,90,.35);margin-top:-6px}
 .bank{font:700 22px var(--display);color:var(--flare);text-shadow:0 0 16px rgba(255,207,90,.45)}
 .modes{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;max-width:380px}
 .mode{display:flex;flex-direction:column;gap:6px;align-items:flex-start;text-align:left;border:1px solid var(--line);background:rgba(21,26,58,.82);color:var(--ink);border-radius:16px;padding:14px}
@@ -193,6 +194,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--flare);outline-offs
     <div class="bigstars" id="oRate"></div>
     <p class="tag" id="oText"></p>
     <div class="bank" id="oStars">+★ 0</div>
+    <div class="bank cred" id="oCred" hidden></div>
     <div class="row" id="oRow"></div>
   </div>
 </div>
@@ -791,6 +793,7 @@ function askReboot(){
   $('oTitle').textContent = `REBOOT INTO CYCLE ${roman(next)}?`; $('oTitle').className = 'title2 win'; $('oRate').textContent = '';
   $('oText').textContent = `You get the bonus now, then the board is cleared and you start Cycle ${roman(next)} fresh with extra credits. Enemies there are ${cycleHp(next)}× tougher and armored, and every credit you earn there is worth ${credMul(next)}×. Or keep playing this cycle as long as you like.`;
   $('oStars').textContent = `+★ ${fmtStars(bonus)} reboot bonus`;
+  $('oCred').textContent = `◈ ${credMul(next)}× credit bonus`; $('oCred').hidden = false;
   const row = $('oRow'); row.textContent = '';
   const b = (cls, t, fn) => { const e = document.createElement('button'); e.type='button'; e.className=cls; e.textContent=t; e.addEventListener('click', ()=>{ sfx('click'); fn(); }); row.append(e); };
   b('act gold', `REBOOT → CYCLE ${roman(next)}`, doReboot);
@@ -807,6 +810,7 @@ function doReboot(){
   startEndless(true);
 }
 function endlessBreach(){
+  $('oCred').hidden = true;
   state = 'over'; $('hud').hidden = true; $('bottom').hidden = true; $('sheet').hidden = true; sel = null;
   // keep everything earned in the failed attempt (credits, stars, towers built during it); only the wave itself is replayed
   const run = prog.endless.run = {wave: wave-1, lives: Math.max(1, Math.ceil(maxLives/2)), credits, cycle,
@@ -823,6 +827,7 @@ function endlessBreach(){
 }
 function rating(){ return lives >= maxLives*0.9 ? 3 : lives >= maxLives*0.5 ? 2 : 1; }
 function endGame(won){
+  $('oCred').hidden = true;
   state = 'over'; $('hud').hidden = true; $('bottom').hidden = true; $('sheet').hidden = true; sel = null;
   const row = $('oRow'); row.textContent = '';
   const b = (cls, t, fn) => { const e = document.createElement('button'); e.type='button'; e.className=cls; e.textContent=t; e.addEventListener('click', ()=>{ sfx('click'); fn(); }); row.append(e); };
