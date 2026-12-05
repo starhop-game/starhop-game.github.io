@@ -1123,11 +1123,13 @@ function onTap(e){
   if (sel && sel.x===gx && sel.y===gy){ closeSheet(); return; }
   sel = {x:gx, y:gy}; sfx('click'); $('sheet').dataset.kind = ''; openSheet();
 }
+let runSheetLives = 0;
 function openRunUps(){
   if (state!=='play') return;
   if (mode!=='endless'){ toast('RUN UPGRADES ARE FOR ENDLESS'); return; }
   const sh = $('sheet'); if (sh.hidden) sheetOpenedAt = performance.now(); sel = null; sh.textContent = ''; sh.hidden = false; sh.dataset.kind = 'run';
-  sh.append(el('h3', null, 'RUN UPGRADES'), el('p', 'sub', `For this run only. You have ◈ ${credits}.`));
+  const sub = el('p', 'sub', 'For this run only. You have ◈ '); const lc = el('span', 'livecred', String(credits)); sub.append(lc, '.');
+  sh.append(el('h3', null, 'RUN UPGRADES'), sub); runSheetLives = lives;
   for (const u of RUN_UPS){
     const l = ru[u.id], c = u.cost(l), row = el('div', 'rurow');
     const full = u.id==='fix' && lives >= maxLives;
@@ -1158,7 +1160,8 @@ function openSheet(){
   if (!t){
     const capped = rules.maxTowers && towers.length >= rules.maxTowers;
     sh.append(el('h3', null, 'BUILD A TOWER'), el('p', 'sub', capped ? `Tower limit reached (${towers.length}/${rules.maxTowers}). Sell one to build here.`
-      : `You have ◈ ${credits}.` + (rules.maxTowers ? ` Towers: ${towers.length}/${rules.maxTowers}.` : '')));
+      : '' ));
+    if (!capped){ const sub = sh.lastChild; sub.textContent = 'You have ◈ '; sub.append(el('span', 'livecred', String(credits)), '.' + (rules.maxTowers ? ` Towers: ${towers.length}/${rules.maxTowers}.` : '')); }
     const opts = el('div', 'opts');
     for (const id of TOWER_IDS){
       const T = TOWERS[id], allowed = !rules.only || rules.only.includes(id), b = btn('opt', null, ()=>build(id));
@@ -1239,7 +1242,11 @@ function updateHud(){
   if (waveActive){ wb.disabled = true; wb.textContent = `${wl(wave)} · ${enemies.length + spawnQ.length}${phone ? '' : ' LEFT'}`; }
   else if (autoWave){ wb.disabled = true; wb.textContent = towers.length ? `${wl(wave+1)} · ${Math.max(1, Math.ceil(autoT))}` : 'BUILD A TOWER'; }
   else { wb.disabled = false; wb.textContent = mode==='endless' && cycle>1 || narrow ? `START ${wl(wave+1)}` : `START WAVE ${wave+1}`; }
-  if (!$('sheet').hidden){ for (const x of $('sheet').querySelectorAll('button[data-need]')) x.disabled = credits < +x.dataset.need; }
+  if (!$('sheet').hidden){
+    for (const x of $('sheet').querySelectorAll('.livecred')) x.textContent = credits;     // the panel's balance follows your credits live
+    for (const x of $('sheet').querySelectorAll('button[data-need]')) x.disabled = credits < +x.dataset.need;
+    if ($('sheet').dataset.kind==='run' && lives !== runSheetLives) openRunUps();            // e.g. Hull Repair stops being FULL when you lose lives
+  }
 }
 const PANELS = ['menu','missionsPanel','endlessPanel','upgPanel','pausePanel','over','statsPanel'];
 function hidePanels(){ for (const id of PANELS) $(id).hidden = true; }
