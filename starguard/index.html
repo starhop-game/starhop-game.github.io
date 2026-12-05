@@ -319,6 +319,7 @@ const refundRate = () => .7 + .05*UL('salvage');
 const CYCLE_WAVES = 30;          // from this wave on, rebooting into the next cycle is offered (it's optional)
 const roman = n => { const m = [[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']]; let o = ''; for (const [v,r] of m) while (n >= v){ o += r; n -= v; } return o; };
 const credMul = c => 1 + 0.2*(c-1);          // cycle II = 1.2x credits, III = 1.4x, ...
+const killStarMul = c => 1 + 0.2*(c-1);      // and the same boost to stars from each kill
 const cycleHp = c => Math.pow(3, c-1);       // cycle II enemies start 3x tougher
 // "best" is stored as total waves across cycles: 45 means cycle II, wave 5
 // a stage is cycle*1000 + wave (1005 = cycle I wave 5, 2012 = cycle II wave 12)
@@ -795,7 +796,7 @@ function update(dt){
     pops.push({x:p.x, y:p.y-.2, t:0, text:'+'+rew, col:'255,207,90'});
     // endless only: every kill earns stars, more for tougher enemies
     if (mode==='endless'){
-      const gain = KILL_STARS[en.type] || 0;
+      const gain = r2((KILL_STARS[en.type] || 0) * killStarMul(cycle));
       prog.stars = r2(prog.stars + gain); runStars = r2(runStars + gain); waveStars = r2(waveStars + gain); stat('starsEarned', gain);
       pops.push({x:p.x, y:p.y-.55, t:0, text:`+${fmtStars(gain)} ★`, col:'255,226,138'}); starBump();
     }
@@ -842,9 +843,9 @@ function askReboot(){
   state = 'paused'; closeSheet();
   const next = cycle + 1, bonus = rebootBonus();
   $('oTitle').textContent = `REBOOT INTO CYCLE ${roman(next)}?`; $('oTitle').className = 'title2 win'; $('oRate').textContent = '';
-  $('oText').textContent = `You get the bonus now, then the board is cleared and you start Cycle ${roman(next)} fresh with extra credits. Enemies there are ${cycleHp(next)}× tougher and armored, and every credit you earn there is worth ${credMul(next)}×. Or keep playing this cycle as long as you like.`;
+  $('oText').textContent = `You get the bonus now, then the board is cleared and you start Cycle ${roman(next)} fresh with extra credits. Enemies there are ${cycleHp(next)}× tougher and armored, and every credit and kill star you earn there is worth more. Or keep playing this cycle as long as you like.`;
   $('oStars').textContent = `+★ ${fmtStars(bonus)} reboot bonus`;
-  $('oCred').textContent = `◈ ${credMul(next)}× credit bonus`; $('oCred').hidden = false;
+  $('oCred').textContent = `◈ ${credMul(next)}× credits · ★ ${killStarMul(next)}× kill stars`; $('oCred').hidden = false;
   const row = $('oRow'); row.textContent = '';
   const b = (cls, t, fn) => { const e = document.createElement('button'); e.type='button'; e.className=cls; e.textContent=t; e.addEventListener('click', ()=>{ sfx('click'); fn(); }); row.append(e); };
   b('act gold', `REBOOT → CYCLE ${roman(next)}`, doReboot);
@@ -1326,7 +1327,7 @@ function renderRuns(){
     if (r.n!==selRun) continue;
     const det = el('div', 'rundet'), facts = el('div', 'facts');
     const fact = (k, v) => { const d = el('div'); d.append(el('span', null, k+' '), document.createTextNode(v)); facts.append(d); };
-    fact('♥', r.lives); fact('◈', r.credits); fact('TOWERS', r.towers.length); if (r.cycle>1) fact('BONUS', `◈ ${credMul(r.cycle)}×`);
+    fact('♥', r.lives); fact('◈', r.credits); fact('TOWERS', r.towers.length); if (r.cycle>1) fact('BONUS', `◈★ ${credMul(r.cycle)}×`);
     const acts = el('div', 'row');
     acts.append(btn('act', `CONTINUE ${stageShort(st(r.cycle, r.wave + 1))}`, ()=>{ sfx('click'); playRun(r.n); }));
     const del = btn('ghost danger', 'DELETE', ()=>{ sfx('click'); acts.textContent = '';
