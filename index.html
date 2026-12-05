@@ -99,15 +99,6 @@ footer a{color:var(--muted)}
         <span class="go">PLAY</span>
       </div>
     </a></div>
-    <div class="world"><div class="wstars" title="Starshot stars"><span id="shotStars">★ 0</span><small>STARSHOT STARS</small></div>
-    <a class="card" href="starshot/" aria-label="Play Starshot">
-      <div class="art"><span class="tag">NEW</span><canvas id="shotArt"></canvas></div>
-      <div class="body">
-        <h2>STARSHOT</h2>
-        <p>Space mini-golf. Slingshot your probe and let planets' gravity bend it into the wormhole. 12 holes, par and star ratings.</p>
-        <span class="go">PLAY</span>
-      </div>
-    </a></div>
     <div class="world"><div class="wstars" title="Starswarm stars"><span id="swStars">★ 0</span><small>STARSWARM STARS</small></div>
     <a class="card" href="starswarm/" aria-label="Play Starswarm">
       <div class="art"><span class="tag">NEW</span><canvas id="swArt"></canvas></div>
@@ -155,9 +146,6 @@ try {
   const fmt = n => '★ ' + (Math.round(Math.max(0, +n || 0)*100)/100).toLocaleString('en-US', {maximumFractionDigits:2});
   document.getElementById('hopStars').textContent = fmt(stars);
   document.getElementById('sgStars').textContent = fmt(sgProg.stars);
-  let sd = {}; try { sd = JSON.parse(localStorage.getItem('starshotData') || '{}') || {}; } catch(e){}
-  const shProg = st.signedIn ? (sd.cache && sd.cache.uid===st.signedIn ? sd.cache : {}) : (sd.guest || {});
-  document.getElementById('shotStars').textContent = fmt(shProg.stars);
   let sw = {}; try { sw = JSON.parse(localStorage.getItem('starswarmData') || '{}') || {}; } catch(e){}
   const swProg = st.signedIn ? (sw.cache && sw.cache.uid===st.signedIn ? sw.cache : {}) : (sw.guest || {});
   document.getElementById('swStars').textContent = fmt(swProg.stars);
@@ -190,9 +178,8 @@ addEventListener('resize', size); size();
 // Starhop preview: a planet with an orbiting ship and a second planet above
 const art = document.getElementById('hopArt'), ac = art.getContext('2d');
 const sgArt = document.getElementById('sgArt'), gc = sgArt.getContext('2d');
-const shotArt = document.getElementById('shotArt'), hc = shotArt.getContext('2d');
 const swArt = document.getElementById('swArt'), wc = swArt.getContext('2d');
-function artSize(){ for (const c of [art, sgArt, shotArt, swArt]){ const r = c.getBoundingClientRect(); c.width = r.width*DPR; c.height = r.height*DPR; } }
+function artSize(){ for (const c of [art, sgArt, swArt]){ const r = c.getBoundingClientRect(); c.width = r.width*DPR; c.height = r.height*DPR; } }
 addEventListener('resize', artSize); artSize();
 
 function bandPlanet(c, x, y, r, a, b, tt){
@@ -245,7 +232,7 @@ function frame(now){
   ac.fillStyle='rgba(110,231,255,.25)'; ac.beginPath(); ac.arc(0,0,11,0,Math.PI*2); ac.fill();
   ac.fillStyle='#e9ecff'; ac.beginPath(); ac.moveTo(9,0); ac.lineTo(-6,-6); ac.lineTo(-3,0); ac.lineTo(-6,6); ac.closePath(); ac.fill();
   ac.restore();
-  drawGuard(); drawShot(); drawSwarm();
+  drawGuard(); drawSwarm();
   requestAnimationFrame(frame);
 }
 // Starswarm card: asteroids close in on a planet from every side; its moon, blaster and a comet strike hold them off
@@ -280,30 +267,6 @@ function drawSwarm(){
   wc.fillStyle = mg; wc.beginPath(); wc.arc(mx, my, 6, 0, Math.PI*2); wc.fill();
 }
 // Starguard preview: drones walking a lane, a tower firing at them, the station at the end
-// Starshot card: a probe slingshots around a planet along its dotted path and drops into the wormhole
-function drawShot(){
-  const w = shotArt.width/DPR, h = shotArt.height/DPR;
-  hc.setTransform(DPR,0,0,DPR,0,0); hc.clearRect(0,0,w,h);
-  for (let i=0;i<22;i++){ hc.fillStyle = `rgba(233,236,255,${.2+.3*Math.sin(t*1.3+i)})`; hc.fillRect((i*67.1)%w, (i*29.7)%h, 1.2, 1.2); }
-  const P = [w*.2, h*.86], C1 = [w*.95, h*.75], C2 = [w*.55, h*.0], E = [w*.78, h*.28];
-  const bez = u => { const v = 1-u; return [v*v*v*P[0] + 3*v*v*u*C1[0] + 3*v*u*u*C2[0] + u*u*u*E[0], v*v*v*P[1] + 3*v*v*u*C1[1] + 3*v*u*u*C2[1] + u*u*u*E[1]]; };
-  // planet with its gravity rings
-  const px = w*.5, py = h*.55, pr = 22;
-  hc.strokeStyle = 'rgba(143,151,201,.15)'; for (const k of [1,2]){ hc.beginPath(); hc.arc(px, py, pr + 16*k, 0, Math.PI*2); hc.stroke(); }
-  bandPlanet(hc, px, py, pr, '#ff8a65', '#b23c17', t);
-  hc.strokeStyle = 'rgba(233,236,255,.35)'; hc.lineWidth = 2; hc.beginPath(); hc.ellipse(px, py, pr*1.6, pr*.45, -.35, 0, Math.PI*2); hc.stroke();
-  // wormhole
-  hc.save(); hc.translate(E[0], E[1]); hc.globalCompositeOperation = 'lighter';
-  const wg = hc.createRadialGradient(0,0,0,0,0,18); wg.addColorStop(0,'rgba(192,132,252,.7)'); wg.addColorStop(1,'rgba(192,132,252,0)'); hc.fillStyle = wg; hc.beginPath(); hc.arc(0,0,18,0,Math.PI*2); hc.fill();
-  for (let k=0;k<3;k++){ hc.rotate(t*(1.6+k*.5)); hc.strokeStyle = `rgba(${k%2?'110,231,255':'192,132,252'},.85)`; hc.lineWidth = 1.6; hc.beginPath(); hc.arc(0,0,4+k*3.5,0,Math.PI*1.3); hc.stroke(); }
-  hc.restore();
-  // dotted path and the probe travelling along it
-  for (let i=0;i<=20;i++){ const [x,y] = bez(i/20); hc.fillStyle = 'rgba(233,236,255,.35)'; hc.beginPath(); hc.arc(x, y, 1.3, 0, Math.PI*2); hc.fill(); }
-  const u = (t*.35) % 1, [bx, by] = bez(u);
-  for (let i=1;i<10;i++){ const [x,y] = bez(Math.max(0, u - i*.012)); hc.fillStyle = `rgba(110,231,255,${.5*(1-i/10)})`; hc.beginPath(); hc.arc(x, y, 3*(1-i/10), 0, Math.PI*2); hc.fill(); }
-  const g = hc.createRadialGradient(bx,by,0,bx,by,11); g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(.4,'rgba(170,240,255,.7)'); g.addColorStop(1,'rgba(110,231,255,0)');
-  hc.fillStyle = g; hc.beginPath(); hc.arc(bx,by,11,0,Math.PI*2); hc.fill(); hc.fillStyle = '#fff'; hc.beginPath(); hc.arc(bx,by,3.5,0,Math.PI*2); hc.fill();
-}
 // Starguard card: the stardust lane, the wormhole, planet towers, drones and the station planet
 const DUST = Array.from({length:40}, () => ({o:Math.random(), side:(Math.random()-.5)*16, sp:.04+Math.random()*.05, tw:Math.random()*6}));
 function guardTower(c, x, y, r, hi, lo, ang, kind, ranks){
