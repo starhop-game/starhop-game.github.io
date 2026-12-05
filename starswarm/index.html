@@ -72,6 +72,19 @@ button{font-family:var(--display);cursor:pointer;-webkit-tap-highlight-color:tra
 .sub{font:700 11px var(--display);letter-spacing:.18em;color:var(--muted);margin:4px 0 0}
 .owned{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:340px}
 .owned canvas{width:30px;height:30px}
+.runs{display:flex;flex-direction:column;gap:8px;width:min(360px,100%)}
+.runrow{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:12px;text-align:left;border:1px solid var(--line);background:rgba(22,24,52,.85);color:var(--ink);border-radius:14px;padding:11px 14px;font-family:var(--display)}
+.runrow b{font-size:15px;letter-spacing:.1em}
+.runrow .stg{color:var(--accent);font-weight:700;letter-spacing:.06em;font-variant-numeric:tabular-nums}
+.runrow .go{color:var(--muted);font-size:13px}
+.runrow.sel{border-color:rgba(255,181,71,.6);box-shadow:0 0 16px rgba(255,181,71,.15)}
+.rundet{display:flex;flex-direction:column;gap:10px;align-items:center;padding:2px 0 6px}
+.facts{display:flex;gap:16px;flex-wrap:wrap;justify-content:center;font:700 13px var(--display);font-variant-numeric:tabular-nums}
+.facts span{color:var(--muted);font-weight:500}
+.rundet .owned canvas{width:26px;height:26px}
+.play.small{font-size:15px;padding:12px 28px}
+.danger{color:var(--danger);border-color:rgba(255,93,122,.4)}
+.play.danger-act{background:var(--danger);color:#2a0008;box-shadow:none}
 .lobbychip{position:absolute;top:max(14px,env(safe-area-inset-top,0px));left:14px;font:700 12px var(--display);letter-spacing:.14em;color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:7px 14px;background:rgba(11,13,31,.4)}
 .sync{font-size:12px;color:var(--muted);margin:0;max-width:34ch}
 .play:disabled{opacity:.5;box-shadow:none}
@@ -95,7 +108,8 @@ button{font-family:var(--display);cursor:pointer;-webkit-tap-highlight-color:tra
     <h1 class="logo">STARSWARM</h1>
     <p class="tag">The whole sky is coming for your little planet. Hold your ground, grow your arsenal, survive.</p>
     <div class="stats"><div><span>BEST TIME</span><strong id="mBest">0:00</strong></div><div><span>STARS</span><strong class="gold" id="mStars">0</strong></div><div><span>KILLS</span><strong id="mKills">0</strong></div></div>
-    <button class="play" id="playBtn" type="button">PLAY</button>
+    <div class="runs" id="runList"></div>
+    <div class="row" id="runBtns"><button class="play" id="playBtn" type="button">PLAY</button></div>
     <div class="row"><button class="ghost" id="shopBtn" type="button">UPGRADES</button></div>
     <p class="how">You stay in the middle and your weapons fire on their own. Tap anywhere to call down a comet strike. Tapping an enemy also makes your blaster focus on it.</p>
     <div class="row"><button class="ghost" id="musicBtn" type="button">MUSIC ON</button><button class="ghost" id="soundBtn" type="button">SOUND ON</button></div>
@@ -120,7 +134,7 @@ button{font-family:var(--display);cursor:pointer;-webkit-tap-highlight-color:tra
     <div class="owned" id="pOwned"></div>
     <div class="row"><button class="play" id="resumeBtn" type="button">RESUME</button></div>
     <div class="row"><button class="ghost" id="pMusic" type="button">MUSIC ON</button><button class="ghost" id="pSound" type="button">SOUND ON</button></div>
-    <div class="row"><button class="ghost" id="quitBtn" type="button">END RUN</button></div>
+    <div class="row"><button class="ghost" id="exitBtn" type="button">SAVE &amp; EXIT</button><button class="ghost danger" id="quitBtn" type="button">END RUN</button></div>
   </div>
 
   <div class="panel solid" id="over" hidden>
@@ -185,12 +199,14 @@ const WEAPON_NAMES = Object.keys(W);
 const KEY = 'starswarmData';
 function clean(o){ o = o || {}; const n = v => Math.max(0, Math.floor(+v || 0)), up = {};
   for (const sh of SHOP) up[sh.id] = Math.min(sh.max, n((o.up||{})[sh.id]));
-  return {best:n(o.best), stars:n(o.stars), games:n(o.games), kills:n(o.kills), bestKills:n(o.bestKills), bosses:n(o.bosses), up, v:n(o.v)}; }
+  const runs = Array.isArray(o.runs) ? o.runs.filter(r => r && typeof r === 'object' && r.n > 0).slice(0, 30) : [];
+  return {best:n(o.best), stars:n(o.stars), games:n(o.games), kills:n(o.kills), bestKills:n(o.bestKills), bosses:n(o.bosses), up, runs, runN:n(o.runN), v:n(o.v)}; }
 let store = {}; try { store = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(e){ store = {}; }
 let prog = clean(store.guest), uid = null, fb = null, authReady = false, cloudTimer = null;
 function writeLocal(){ try { localStorage.setItem(KEY, JSON.stringify(store)); } catch(e){} }
-function save(){
+function save(local){
   prog.v++; if (uid) store.cache = {uid, ...prog}; else store.guest = {...prog}; writeLocal();
+  if (local) return;
   if (uid && fb){ clearTimeout(cloudTimer); cloudTimer = setTimeout(() => { fb.F.setDoc(fb.F.doc(fb.db,'users',uid), {starswarm:JSON.parse(JSON.stringify(prog))}, {merge:true}).then(()=>{ $('sync').textContent = 'Saved to your account.'; }, ()=>{}); }, 800); }
 }
 const FB_BASE = 'https://www.gstatic.com/firebasejs/10.12.2/';
@@ -283,7 +299,7 @@ function musTick(){
 }
 function firstGesture(){ audioReady = true; try { audio(); } catch(e){} startMusic(); }
 addEventListener('pointerdown', firstGesture, {once:true}); addEventListener('keydown', firstGesture, {once:true});
-document.addEventListener('visibilitychange', () => { if (document.hidden){ stopMusic(); pause(); } else startMusic(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden){ stopMusic(); if (state === 'levelup') checkpoint(true); pause(); } else startMusic(); });
 
 // ---------- layout ----------
 const cv = $('c'), ctx = cv.getContext('2d');
@@ -406,7 +422,24 @@ function stat(){
 }
 let S = null;
 
-function startGame(){
+const needFor = l => l <= 1 ? 5 : Math.round(3 + l*2.5 + Math.pow(l, 1.4));
+let runN = 0, saveT = 0, cloudT = 0;
+const r1 = v => Math.round(v*10)/10;
+function snapshot(){
+  let gx = 0; for (const g of gems) gx += g.v*S.xpMul;
+  const dmg = {}; for (const k in runStats.dmg) dmg[k] = Math.round(runStats.dmg[k]);
+  return {n:runN, T:r1(T), lvl, xp:r1(xp + gx), kills, bosses, hp:r1(pl.hp), wl:{...wl}, pv:{...pv}, rerolls, nextSwarm, nextBoss, charge:r1(charge),
+    pend: pendingLv + picks.filter(p => p.k === 'chest').length, dmg,
+    foes: foes.filter(e => !e.dead).slice(0, 260).map(e => [e.type, Math.round(e.x), Math.round(e.y), Math.round(e.hp), Math.round(e.max), r1(e.dmg)].join(',')).join(';')};
+}
+function checkpoint(cloud){
+  if (!runN || !pl || state === 'over' || state === 'menu') return;
+  const i = prog.runs.findIndex(r => r.n === runN), snap = snapshot();
+  if (i >= 0) prog.runs[i] = snap; else prog.runs.push(snap);
+  save(!cloud);
+}
+function startGame(run){
+  if (!run){ prog.runN = (prog.runN||0) + 1; run = null; }
   T = 0; foes = []; shots = []; ebul = []; gems = []; picks = []; parts = []; rings = []; strikes = []; texts = [];
   wl = {blaster:1}; pv = {}; xp = 0; lvl = 1; need = 5; kills = 0; bosses = 0; pendingLv = 0; rerolls = prog.up.luck;
   if (prog.up.arsenal){ const others = WEAPON_NAMES.filter(w => w !== 'blaster'); wl[others[Math.floor(Math.random()*others.length)]] = 1; }
@@ -415,7 +448,18 @@ function startGame(){
   S = stat();
   pl = {x:0, y:0, vx:0, vy:0, r:21, hp:S.maxHp, inv:0, face:0};
   cam.x = 0; cam.y = 0;
-  for (let i=0;i<8;i++) spawnFoe('rock');
+  if (run){
+    runN = run.n; T = +run.T || 0; lvl = Math.max(1, run.lvl|0); need = needFor(lvl); xp = +run.xp || 0; kills = run.kills|0; bosses = run.bosses|0;
+    wl = {...(run.wl||{blaster:1})}; pv = {...(run.pv||{})}; rerolls = run.rerolls|0; nextSwarm = +run.nextSwarm || 180; nextBoss = +run.nextBoss || 150;
+    charge = Math.min(1, +run.charge || 0); pendingLv = run.pend|0; runStats.dmg = {...(run.dmg||{})};
+    S = stat(); pl.hp = Math.min(S.maxHp, Math.max(1, +run.hp || S.maxHp));
+    for (const row of String(run.foes||'').split(';')){ const f = row.split(','); if (!ETYPES[f[0]] || f.length < 6) continue; const e = spawnFoe(f[0], +f[1], +f[2]); e.hp = +f[3]; e.max = +f[4]; e.dmg = +f[5]; }
+    while (xp >= need){ xp -= need; lvl++; need = needFor(lvl); pendingLv++; }
+  } else {
+    runN = prog.runN;
+    for (let i=0;i<8;i++) spawnFoe('rock');
+  }
+  saveT = 0; cloudT = 0; checkpoint(true);
   state = 'play';
   for (const id of ['menu','over','pausePanel','lvPanel','shopPanel']) $(id).hidden = true;
   $('hud').hidden = false; updateHud();
@@ -560,7 +604,7 @@ function update(dt){
       if (d < pl.r + 8){ g.dead = true; xp += g.v*S.xpMul; SFX.gem(); } }
   }
   gems = gems.filter(g => !g.dead);
-  while (xp >= need){ xp -= need; lvl++; need = Math.round(3 + lvl*2.5 + Math.pow(lvl, 1.4)); pendingLv++; }
+  while (xp >= need){ xp -= need; lvl++; need = needFor(lvl); pendingLv++; }
   for (const p of picks){ p.t += dt; const dx = pl.x - p.x, dy = pl.y - p.y, d = Math.hypot(dx, dy) || 1; if (p.t > .6){ const sp = Math.min(700, (p.t-.6)*900); p.x += dx/d*sp*dt; p.y += dy/d*sp*dt; } if (d < pl.r + 16){ p.dead = true; collect(p); } }
   picks = picks.filter(p => !p.dead);
   for (const r of rings) r.t += dt; rings = rings.filter(r => r.t < .45);
@@ -572,6 +616,8 @@ function update(dt){
       for (const e of foes){ if (!e.dead && Math.hypot(e.x-m.x, e.y-m.y) < m.R + e.r){ if (e.type !== 'boss'){ const dd = Math.hypot(e.x-m.x, e.y-m.y)||1; e.kx += (e.x-m.x)/dd*180; e.ky += (e.y-m.y)/dd*180; } hit(e, m.d, 'strike'); } } } }
   meteors = meteors.filter(m => m.t < m.dur + .05);
   shake = Math.max(0, shake - dt);
+  saveT += dt; cloudT += dt;
+  if (saveT >= 5){ saveT = 0; const c = cloudT >= 30; if (c) cloudT = 0; checkpoint(c); }
   if (pendingLv > 0 && state === 'play') openLevelUp();
   updateHud();
 }
@@ -718,6 +764,7 @@ function updateHud(){
 function gameOver(){
   state = 'over'; SFX.over(); $('banner').classList.remove('on');
   const st = earned(), isBest = Math.floor(T) > prog.best;
+  prog.runs = prog.runs.filter(r => r.n !== runN); runN = 0;
   prog.stars += st; prog.games++; prog.kills += kills; prog.bosses += bosses; prog.best = Math.max(prog.best, Math.floor(T)); prog.bestKills = Math.max(prog.bestKills, kills); save();
   $('oTime').textContent = fmtT(T); $('oBest').hidden = !isBest;
   $('oText').textContent = `Level ${lvl} · ${kills.toLocaleString('en-US')} kills${bosses ? ` · ${bosses} giant${bosses>1?'s':''}` : ''}`;
@@ -728,14 +775,40 @@ function gameOver(){
     const def = W[id] || STRIKE; r.innerHTML = `<span>${def.name}</span><div class="bar"><i style="width:${pct}%;background:${def.col}"></i></div><span class="v">${short(val)}</span>`; box.append(r); }
   $('hud').hidden = true; $('lvPanel').hidden = true; $('over').hidden = false;
 }
-function pause(){ if (state !== 'play') return; state = 'paused'; renderOwned(); refreshToggles(); $('pausePanel').hidden = false; }
+function pause(){ if (state !== 'play') return; state = 'paused'; checkpoint(true); renderOwned(); refreshToggles(); $('pausePanel').hidden = false; }
 function resume(){ if (state !== 'paused') return; state = 'play'; $('pausePanel').hidden = true; lastT = performance.now(); }
 function renderOwned(){ const b = $('pOwned'); b.innerHTML = ''; for (const [id,l] of [...Object.entries(wl), ...Object.entries(pv)]){ const c = iconFor(id, 30); c.title = `${(W[id]||P[id]).name} LV ${l}`; b.append(c); } }
 function refreshToggles(){ for (const id of ['musicBtn','pMusic']) $(id).textContent = musicOn ? 'MUSIC ON' : 'MUSIC OFF'; for (const id of ['soundBtn','pSound']) $(id).textContent = muted ? 'SOUND OFF' : 'SOUND ON'; }
 function refreshMenu(){
   $('mBest').textContent = fmtT(prog.best); $('mStars').textContent = prog.stars.toLocaleString('en-US'); $('mKills').textContent = short(prog.kills);
-  refreshToggles(); $('playBtn').disabled = !authReady; $('againBtn').disabled = !authReady;
+  refreshToggles(); renderRuns(); $('againBtn').disabled = !authReady;
   if (!authReady) $('sync').textContent = 'Connecting to your account…';
+}
+let selRun = null;
+function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function btn(cls, text, fn){ const b = el('button', cls, text); b.type = 'button'; b.disabled = !authReady; b.addEventListener('click', fn); return b; }
+function renderRuns(){
+  const list = $('runList'), row = $('runBtns'); list.textContent = ''; row.textContent = '';
+  const all = prog.runs.slice().sort((a,b) => a.n - b.n);
+  if (selRun == null || !all.some(r => r.n === selRun)) selRun = all.length ? all[all.length-1].n : null;
+  for (const r of all){
+    const item = btn('runrow' + (r.n === selRun ? ' sel' : ''), null, () => { SFX.click(); selRun = r.n; renderRuns(); });
+    item.disabled = false;
+    item.append(el('b', null, `RUN ${r.n}`), el('span', 'stg', `${fmtT(r.T)} · LV ${r.lvl}`), el('span', 'go', r.n === selRun ? '▾' : '▸'));
+    list.append(item);
+    if (r.n !== selRun) continue;
+    const det = el('div', 'rundet'), facts = el('div', 'facts');
+    const fact = (k, v) => { const d = el('div'); d.append(el('span', null, k + ' '), document.createTextNode(v)); facts.append(d); };
+    fact('♥', Math.ceil(r.hp)); fact('KILLS', (r.kills||0).toLocaleString('en-US')); if (r.bosses) fact('GIANTS', r.bosses); fact('ENEMIES', r.foes ? String(r.foes).split(';').length : 0);
+    const owned = el('div', 'owned'); for (const [id, l] of [...Object.entries(r.wl||{}), ...Object.entries(r.pv||{})]){ if (!W[id] && !P[id]) continue; const c = iconFor(id, 26); c.title = `${(W[id]||P[id]).name} LV ${l}`; owned.append(c); }
+    const acts = el('div', 'row');
+    acts.append(btn('play small', `CONTINUE ${fmtT(r.T)}`, () => { SFX.click(); startGame(r); }));
+    acts.append(btn('ghost danger', 'DELETE', () => { SFX.click(); acts.textContent = '';
+      acts.append(btn('play small danger-act', `DELETE RUN ${r.n}`, () => { SFX.click(); prog.runs = prog.runs.filter(x => x.n !== r.n); selRun = null; save(); refreshMenu(); }),
+                  btn('ghost', 'CANCEL', () => { SFX.click(); renderRuns(); })); }));
+    det.append(facts, owned, acts); list.append(det);
+  }
+  row.append(btn(all.length ? 'ghost' : 'play', all.length ? '+ NEW RUN' : 'PLAY', () => { if (!authReady) return; SFX.click(); startGame(); }));
 }
 function cost(s){ return Math.round(s.base * COSTM[prog.up[s.id]]); }
 function renderShop(){
@@ -758,13 +831,13 @@ cv.addEventListener('pointerdown', e => {
   strikeAt(wx, wy);
 });
 addEventListener('keydown', e => { if (e.code === 'Escape' || e.code === 'KeyP'){ if (state === 'play') pause(); else if (state === 'paused') resume(); } });
-$('playBtn').addEventListener('click', () => { if (!authReady) return; SFX.click(); startGame(); });
 $('againBtn').addEventListener('click', () => { SFX.click(); startGame(); });
 $('menuBtn').addEventListener('click', () => { SFX.click(); state = 'menu'; $('over').hidden = true; $('menu').hidden = false; refreshMenu(); });
 $('shopBtn').addEventListener('click', () => { SFX.click(); $('menu').hidden = true; renderShop(); $('shopPanel').hidden = false; });
 $('shopBack').addEventListener('click', () => { SFX.click(); $('shopPanel').hidden = true; refreshMenu(); $('menu').hidden = false; });
 $('pauseBtn').addEventListener('click', () => { SFX.click(); pause(); });
 $('resumeBtn').addEventListener('click', () => { SFX.click(); resume(); });
+$('exitBtn').addEventListener('click', () => { SFX.click(); checkpoint(true); runN = 0; state = 'menu'; for (const id of ['pausePanel','hud','lvPanel']) $(id).hidden = true; $('banner').classList.remove('on'); $('menu').hidden = false; refreshMenu(); });
 $('quitBtn').addEventListener('click', () => { SFX.click(); $('pausePanel').hidden = true; state = 'play'; gameOver(); });
 function toggleSound(){ muted = !muted; store.muted = muted; writeLocal(); refreshToggles(); SFX.click(); }
 function toggleMusic(){ musicOn = !musicOn; store.musicOn = musicOn; writeLocal(); if (musicOn) startMusic(); else stopMusic(); refreshToggles(); }
