@@ -157,22 +157,23 @@ const fmtT = s => { s = Math.floor(s); return Math.floor(s/60) + ':' + String(s%
 const short = n => n >= 1e6 ? (n/1e6).toFixed(1).replace(/\.0$/,'') + 'M' : n >= 1e3 ? (n/1e3).toFixed(1).replace(/\.0$/,'') + 'K' : String(Math.round(n));
 
 // ---------- weapons and passives (level 1..5) ----------
+const up = (l, first, parts) => l === 1 ? first : parts.filter(Boolean).join(' · ');
 const W = {
   blaster:{name:'Star Blaster', col:'#6ee7ff',
     dmg:l => 14 + 6*(l-1), cd:l => .38*[1,.9,.82,.74,.66][l-1], shots:l => [1,1,2,2,3][l-1], pierce:l => l >= 4 ? 1 : 0,
-    desc:l => `${14+6*(l-1)} dmg · ${[1,1,2,2,3][l-1]} shot${l>2?'s':''}${l>=4?' · pierces':''}`},
+    desc:l => up(l, 'Shoots the closest enemy or shot · 14 dmg', ['+6 dmg', W.blaster.shots(l) > W.blaster.shots(l-1) ? `+1 shot (${W.blaster.shots(l)} total)` : '', 'fires faster', l === 4 ? 'shots pierce' : ''])},
   moons:{name:'Moon Guard', col:'#c9cde0',
-    count:l => [1,2,2,3,4][l-1], dmg:l => 12 + 5*l, rad:l => 62 + 5*l, spin:l => 2.4 + .2*l,
-    desc:l => `${[1,2,2,3,4][l-1]} moon${l>1?'s':''} orbit you · ${12+5*l} dmg`},
+    count:l => l, dmg:l => 12 + 5*l, rad:l => 62 + 5*l, spin:l => 2.4 + .2*l,
+    desc:l => up(l, 'A moon orbits you and hits what it touches · 17 dmg', [`+1 moon (${l} total)`, '+5 dmg'])},
   nova:{name:'Nova Pulse', col:'#b98cff',
     cd:l => 4 - .35*l, rad:l => 86 + 18*l, dmg:l => 20 + 12*l,
-    desc:l => `Shockwave every ${(4-.35*l).toFixed(1)}s · ${20+12*l} dmg`},
+    desc:l => up(l, 'Shockwave every 3.6s · 32 dmg', ['+12 dmg', 'wider', `every ${(4-.35*l).toFixed(1)}s`])},
   flare:{name:'Solar Flare', col:'#ffcf5a',
-    cd:l => 2.3 - .2*l, n:l => [1,1,2,3,4][l-1], dmg:l => 36 + 16*l, rad:l => 38 + 5*l,
-    desc:l => `${[1,1,2,3,4][l-1]} sun strike${l>2?'s':''} · ${36+16*l} dmg`},
+    cd:l => 2.3 - .2*l, n:l => [1,2,2,3,4][l-1], dmg:l => 36 + 16*l, rad:l => 38 + 5*l,
+    desc:l => up(l, 'A sun strike every 2.1s · 52 dmg', [W.flare.n(l) > W.flare.n(l-1) ? `+1 strike (${W.flare.n(l)} at once)` : '', '+16 dmg', 'more often'])},
   frost:{name:'Frost Halo', col:'#9fe8ff',
     rad:l => 64 + 14*l, slow:l => 12 + 6*l, dps:l => 4 + 4*l,
-    desc:l => `Slows nearby ${12+6*l}% · ${4+4*l} dmg/s`},
+    desc:l => up(l, 'Slows nearby enemies 18% · 8 dmg/s', [`slows ${12+6*l}% (+6%)`, '+4 dmg/s', 'wider'])},
 };
 const P = {
   hull:{name:'Hull Plating', col:'#5ee0a0', desc:() => 'Max HP +25 and repair 25'},
@@ -414,7 +415,7 @@ function stat(){
     maxHp: Math.round((100 + 25*(pv.hull||0)) * (1 + .08*u.hull)),
     taken: Math.pow(.92, pv.armor||0) * Math.pow(.95, u.shell),
     crit: .08*(pv.crit||0),
-    dmg: (1 + .1*(pv.core||0)) * (1 + .06*u.core),
+    dmg: (1 + .1*(pv.core||0)) * (1 + .06*u.core) * (1 + .015*(pv.over||0)),
     regen: .3 + .5*(pv.regen||0),
     cd: Math.pow(.93, pv.haste||0),
     xpMul: 1 + .12*(pv.growth||0),
@@ -469,7 +470,7 @@ function viewHalf(){ return {hx: VW/2/Z, hy: VH/2/Z}; }
 function spawnFoe(type, x, y){
   const B = ETYPES[type], v = viewHalf();
   if (x === undefined){ const a = Math.random()*TAU, ca = Math.abs(Math.cos(a)) || 1e-6, sa = Math.abs(Math.sin(a)) || 1e-6, d = Math.min((v.hx+30)/ca, (v.hy+30)/sa) + Math.random()*40; x = pl.x + Math.cos(a)*d; y = pl.y + Math.sin(a)*d; }
-  const hpMul = 1 + T/150 + Math.pow(T/280, 2.2);
+  const hpMul = 1 + T/170 + Math.pow(T/240, 2.3) + (T > 480 ? Math.pow((T-480)/120, 3) : 0);
   const e = {type, x, y, vx:0, vy:0, kx:0, ky:0, r:B.r, hp:B.hp*hpMul, max:B.hp*hpMul, spd:B.spd*rnd(.9,1.1), dmg:B.dmg*(1 + T/450), xp:B.xp,
     rot:Math.random()*TAU, spin:rnd(-1.5,1.5), flash:0, slow:0, moonHit:0, fire:rnd(1,2.4), dead:false};
   if (type === 'boss'){ e.hp = e.max = 420 * hpMul * (1 + .6*bosses); e.spd = B.spd; e.fire = 2.5; }
@@ -517,6 +518,8 @@ function hurt(d){
   pl.hp -= d*S.taken; pl.inv = .25; shake = Math.max(shake, .22); SFX.hurt();
   if (pl.hp <= 0){ pl.hp = 0; gameOver(); }
 }
+function popShot(b){ b.life = 0; burst(b.x, b.y, 'probe', 5); SFX.hit(); }
+function popShots(x, y, R){ for (const b of ebul){ if (b.life > 0 && (b.x-x)**2 + (b.y-y)**2 < (R+b.r)**2) popShot(b); } }
 function nearest(x, y, maxD){ let best = null, bd = maxD*maxD; for (const e of foes){ if (e.dead) continue; const d = (e.x-x)**2 + (e.y-y)**2; if (d < bd){ bd = d; best = e; } } return best; }
 
 function fireWeapons(dt){
@@ -524,13 +527,15 @@ function fireWeapons(dt){
   if (wl.blaster){ const l = wl.blaster, Wb = W.blaster;
     cdT.blaster = (cdT.blaster||0) - dt;
     if (focus && (focus.dead || Math.hypot(focus.x-pl.x, focus.y-pl.y) > 520)) focus = null;
-    if (cdT.blaster <= 0){ const tgt = focus || nearest(pl.x, pl.y, 460);
+    if (cdT.blaster <= 0){ let tgt = focus;
+      if (!tgt){ let bd = 190*190; for (const b of ebul){ const d = (b.x-pl.x)**2 + (b.y-pl.y)**2; if (d < bd){ bd = d; tgt = b; } } }
+      if (!tgt) tgt = nearest(pl.x, pl.y, 460);
       if (tgt){ cdT.blaster = Wb.cd(l)*cdm; const a0 = Math.atan2(tgt.y-pl.y, tgt.x-pl.x), n = Wb.shots(l);
         for (let i=0;i<n;i++){ const a = a0 + (i - (n-1)/2)*.16; shots.push({x:pl.x + Math.cos(a)*pl.r, y:pl.y + Math.sin(a)*pl.r, vx:Math.cos(a)*580, vy:Math.sin(a)*580, d:Wb.dmg(l), pierce:Wb.pierce(l), life:.9, hitSet:[]}); }
         SFX.shoot(); } } }
   if (wl.nova){ const l = wl.nova; cdT.nova = (cdT.nova === undefined ? 1 : cdT.nova) - dt;
     if (cdT.nova <= 0){ cdT.nova = W.nova.cd(l)*cdm; const R = W.nova.rad(l), d = W.nova.dmg(l);
-      rings.push({x:pl.x, y:pl.y, r:pl.r, R, t:0, col:'185,140,255'}); SFX.nova();
+      rings.push({x:pl.x, y:pl.y, r:pl.r, R, t:0, col:'185,140,255'}); SFX.nova(); popShots(pl.x, pl.y, R);
       for (const e of foes){ if (e.dead) continue; const dx = e.x-pl.x, dy = e.y-pl.y, dd = Math.hypot(dx,dy); if (dd < R + e.r){ if (e.type !== 'boss'){ e.kx += dx/(dd||1)*220; e.ky += dy/(dd||1)*220; } hit(e, d, 'nova'); } } } }
   if (wl.flare){ const l = wl.flare; cdT.flare = (cdT.flare === undefined ? .5 : cdT.flare) - dt;
     if (cdT.flare <= 0){ cdT.flare = W.flare.cd(l)*cdm; const v = viewHalf(), pool = foes.filter(e => !e.dead && Math.abs(e.x-pl.x) < v.hx && Math.abs(e.y-pl.y) < v.hy);
@@ -540,6 +545,7 @@ function fireWeapons(dt){
   if (wl.moons){ const l = wl.moons, n = W.moons.count(l), R = W.moons.rad(l);
     moonAng += W.moons.spin(l)*dt;
     for (let i=0;i<n;i++){ const a = moonAng + i/n*TAU, mx = pl.x + Math.cos(a)*R, my = pl.y + Math.sin(a)*R;
+      popShots(mx, my, 13);
       for (const e of foes){ if (e.dead || e.moonHit > 0) continue; if ((e.x-mx)**2 + (e.y-my)**2 < (e.r+11)**2){ e.moonHit = .45; if (e.type !== 'boss'){ const dd = Math.hypot(e.x-pl.x, e.y-pl.y)||1; e.kx += (e.x-pl.x)/dd*120; e.ky += (e.y-pl.y)/dd*120; } hit(e, W.moons.dmg(l), 'moons'); } } } }
   if (wl.frost){ const l = wl.frost, R = W.frost.rad(l), dps = W.frost.dps(l), sl = W.frost.slow(l)/100;
     for (const e of foes){ if (e.dead) continue; if ((e.x-pl.x)**2 + (e.y-pl.y)**2 < (R+e.r)**2){ e.slow = sl; hit(e, dps*dt, 'frost'); } else e.slow = 0; } }
@@ -555,7 +561,7 @@ function update(dt){
   pl.inv -= dt;
   if (S.regen) pl.hp = Math.min(S.maxHp, pl.hp + S.regen*dt);
 
-  const rate = .7 + T/75 + Math.pow(T/500, 2);
+  const rate = .7 + T/75 + Math.pow(T/420, 2);
   spawnAcc += rate*dt;
   while (spawnAcc >= 1){ spawnAcc--; if (foes.length < 170 + T/6) spawnFoe(pickType()); }
   if (T >= nextSwarm){ nextSwarm += 60; const n = Math.min(32, 12 + T/15), v = viewHalf();
@@ -591,7 +597,8 @@ function update(dt){
 
   for (const s of shots){ s.x += s.vx*dt; s.y += s.vy*dt; s.life -= dt;
     for (const e of foes){ if (e.dead || s.life <= 0 || s.hitSet.includes(e)) continue;
-      if ((e.x-s.x)**2 + (e.y-s.y)**2 < (e.r+4)**2){ hit(e, s.d, 'blaster'); s.hitSet.push(e); if (s.pierce-- <= 0) s.life = 0; } } }
+      if ((e.x-s.x)**2 + (e.y-s.y)**2 < (e.r+4)**2){ hit(e, s.d, 'blaster'); s.hitSet.push(e); if (s.pierce-- <= 0) s.life = 0; } }
+    if (s.life > 0) for (const b of ebul){ if (b.life > 0 && (b.x-s.x)**2 + (b.y-s.y)**2 < (b.r+6)**2){ popShot(b); s.life = 0; break; } } }
   shots = shots.filter(s => s.life > 0);
   for (const b of ebul){ b.x += b.vx*dt; b.y += b.vy*dt; b.life -= dt; if ((b.x-pl.x)**2 + (b.y-pl.y)**2 < (b.r+pl.r-2)**2){ b.life = 0; hurt(b.d); runStats.hurt[b.src||'bullet'] = (runStats.hurt.bullet||0) + b.d; } }
   ebul = ebul.filter(b => b.life > 0);
@@ -612,7 +619,7 @@ function update(dt){
   charge = Math.min(1, charge + dt/strikeCd());
   for (const m of meteors){ m.t += dt;
     if (!m.hit && m.t >= m.dur){ m.hit = true; shake = Math.max(shake, .25); SFX.boom(); burst(m.x, m.y, 'comet', 18);
-      rings.push({x:m.x, y:m.y, r:10, R:m.R, t:0, col:'255,181,71'});
+      rings.push({x:m.x, y:m.y, r:10, R:m.R, t:0, col:'255,181,71'}); popShots(m.x, m.y, m.R);
       for (const e of foes){ if (!e.dead && Math.hypot(e.x-m.x, e.y-m.y) < m.R + e.r){ if (e.type !== 'boss'){ const dd = Math.hypot(e.x-m.x, e.y-m.y)||1; e.kx += (e.x-m.x)/dd*180; e.ky += (e.y-m.y)/dd*180; } hit(e, m.d, 'strike'); } } } }
   meteors = meteors.filter(m => m.t < m.dur + .05);
   shake = Math.max(0, shake - dt);
@@ -643,7 +650,7 @@ function options(){
   for (const id of Object.keys(P)){ const l = pv[id]||0; if (l < 5) out.push({id, kind:'p', l:l+1}); }
   for (let i=out.length-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); [out[i], out[j]] = [out[j], out[i]]; }
   const pick = out.slice(0, 3);
-  if (!pick.length) pick.push({id:'hull', kind:'heal', l:0});
+  if (!pick.length){ pick.push({id:'core', kind:'over', l:0}); pick.push({id:'hull', kind:'heal', l:0}); }
   return pick;
 }
 function openLevelUp(){
@@ -655,7 +662,8 @@ function renderCards(){
     const b = document.createElement('button'); b.type = 'button'; b.className = 'card';
     const def = ch.kind === 'w' ? W[ch.id] : P[ch.id];
     const t = document.createElement('div');
-    if (ch.kind === 'heal'){ t.innerHTML = `<div class="nm">Full repair</div><div class="ds">Restore all HP</div>`; }
+    if (ch.kind === 'heal'){ t.innerHTML = `<div class="nm">Repair</div><div class="ds">Restore 30 HP</div>`; }
+    else if (ch.kind === 'over'){ t.innerHTML = `<div class="nm">Overcharge<span class="badge">×${(pv.over||0)+1}</span></div><div class="ds">All damage +1.5%, stacks forever</div>`; }
     else t.innerHTML = `<div class="nm">${def.name}<span class="badge${ch.l===1?' new':''}">${ch.l===1 ? 'NEW' : 'LV ' + ch.l}</span></div><div class="ds">${def.desc(ch.l)}</div>`;
     b.append(iconFor(ch.id, 46), t);
     b.addEventListener('click', () => { if (performance.now() - lvOpenedAt < 380) return; choose(ch); });
@@ -667,7 +675,8 @@ function choose(ch){
   SFX.click();
   if (ch.kind === 'w') wl[ch.id] = ch.l;
   else if (ch.kind === 'p'){ pv[ch.id] = ch.l; const oldMax = S.maxHp; S = stat(); if (ch.id === 'hull') pl.hp += S.maxHp - oldMax; }
-  else pl.hp = S.maxHp;
+  else if (ch.kind === 'over') pv.over = (pv.over||0) + 1;
+  else pl.hp = Math.min(S.maxHp, pl.hp + 30);
   S = stat(); pl.hp = Math.min(pl.hp, S.maxHp);
   pendingLv--;
   if (pendingLv > 0){ choices = options(); lvOpenedAt = performance.now(); renderCards(); SFX.level(); }
@@ -777,7 +786,7 @@ function gameOver(){
 }
 function pause(){ if (state !== 'play') return; state = 'paused'; checkpoint(true); renderOwned(); refreshToggles(); $('pausePanel').hidden = false; }
 function resume(){ if (state !== 'paused') return; state = 'play'; $('pausePanel').hidden = true; lastT = performance.now(); }
-function renderOwned(){ const b = $('pOwned'); b.innerHTML = ''; for (const [id,l] of [...Object.entries(wl), ...Object.entries(pv)]){ const c = iconFor(id, 30); c.title = `${(W[id]||P[id]).name} LV ${l}`; b.append(c); } }
+function renderOwned(){ const b = $('pOwned'); b.innerHTML = ''; for (const [id,l] of [...Object.entries(wl), ...Object.entries(pv)]){ if (!W[id] && !P[id]) continue; const c = iconFor(id, 30); c.title = `${(W[id]||P[id]).name} LV ${l}`; b.append(c); } }
 function refreshToggles(){ for (const id of ['musicBtn','pMusic']) $(id).textContent = musicOn ? 'MUSIC ON' : 'MUSIC OFF'; for (const id of ['soundBtn','pSound']) $(id).textContent = muted ? 'SOUND OFF' : 'SOUND ON'; }
 function refreshMenu(){
   $('mBest').textContent = fmtT(prog.best); $('mStars').textContent = prog.stars.toLocaleString('en-US'); $('mKills').textContent = short(prog.kills);
