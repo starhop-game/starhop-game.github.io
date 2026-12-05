@@ -25,6 +25,12 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--flare);outline-offs
 .hud .stat{display:flex;gap:14px;font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.03em;align-items:center}
 .hud .stat span{display:flex;align-items:center;gap:5px;text-shadow:0 0 12px currentColor}
 .hud .lives{color:#ff8fa3}.hud .cred{color:var(--flare)}.hud .star{color:#ffe28a}
+.credbtn{pointer-events:auto;background:none;border:none;padding:0;font:inherit;color:var(--flare);display:flex;align-items:center;gap:5px;text-shadow:0 0 12px currentColor;cursor:pointer}
+.credbtn i{font-style:normal;font-size:11px;line-height:1;border:1px solid rgba(255,207,90,.6);border-radius:6px;padding:2px 4px;text-shadow:none}
+.rurow{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:rgba(11,13,31,.45);margin-top:8px}
+.rurow b{font:700 13px var(--display);letter-spacing:.08em}
+.rurow small{color:var(--muted);font-size:12px;grid-column:1}
+.rurow .act{grid-row:1/3;grid-column:2;padding:8px 14px;font-size:12px}
 .hud .elite{color:#ffcf5a;font-size:14px;opacity:.9}
 @media (max-width:400px){ .hud{padding-left:8px;padding-right:8px;gap:6px} .hud .stat{gap:8px;font-size:14px} .hud .elite{font-size:13px} .hud .wave{font-size:10px;letter-spacing:.06em} .chip{padding:5px 8px} }
 .hud .elite.full{color:#ff8fa3}
@@ -145,7 +151,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--flare);outline-offs
   <canvas id="c" aria-label="Starguard battlefield. Tap an empty square to build a tower."></canvas>
 
   <div class="hud" id="hud" hidden>
-    <div class="stat"><span class="lives" title="Station lives">♥ <b id="hLives">20</b></span><span class="cred" title="Credits">◈ <b id="hCred">0</b></span><span class="star" title="Stars">★ <b id="hStars">0</b></span><span class="elite" id="hEliteWrap" title="Elite towers: used / available">♛ <b id="hElite">0/1</b></span><span class="wave" id="hWave">WAVE 0/10</span></div>
+    <div class="stat"><span class="lives" title="Station lives">♥ <b id="hLives">20</b></span><button class="cred credbtn" id="credBtn" type="button" title="Run upgrades">◈ <b id="hCred">0</b><i id="credPlus">+</i></button><span class="star" title="Stars">★ <b id="hStars">0</b></span><span class="elite" id="hEliteWrap" title="Elite towers: used / available">♛ <b id="hElite">0/1</b></span><span class="wave" id="hWave">WAVE 0/10</span></div>
     <div class="btns"><button class="chip" id="speedBtn" type="button" aria-label="Game speed">1×</button><button class="chip" id="pauseBtn" type="button" aria-label="Pause">❚❚</button></div>
   </div>
   <div class="bottom" id="bottom" hidden><button class="autobtn" id="autoBtn" type="button" aria-label="Start waves automatically" title="Start waves automatically">AUTO</button><button class="wavebtn" id="waveBtn" type="button">START WAVE 1</button><button class="rebootbtn" id="rebootBtn" type="button" hidden>⟳ REBOOT</button></div>
@@ -283,12 +289,21 @@ const UPGRADES = [
 const BASE_LIVES = 20;
 // effective tower stats once the permanent upgrades are applied (damage here is before OVERCHARGE, which damage() adds)
 const UL = id => (prog && prog.upg && prog.upg[id]) || 0;
+// in-run upgrades (endless): bought with credits, unlimited levels, saved with the run
+let ru = {dmg:0, rate:0, fix:0};
+const RUN_UPS = [
+  {id:'dmg',  name:'DAMAGE CORE',  desc: l => `All towers +10% damage (now +${l*10}%)`, cost: l => Math.round(150*Math.pow(1.45, l))},
+  {id:'rate', name:'FIRE CONTROL', desc: l => `All towers fire 6% faster (now +${l*6}%)`, cost: l => Math.round(200*Math.pow(1.5, l))},
+  {id:'fix',  name:'HULL REPAIR',  desc: () => `Restore 5 lives (max ${maxLives})`, cost: l => 100 + 40*l},
+];
+const runDmg = () => mode==='endless' ? 1 + .10*ru.dmg : 1, runRate = () => mode==='endless' ? 1 + .06*ru.rate : 1;
 function eff(type, lvl){
   const L = TOWERS[type].lv[lvl]; if (!L) return null;
   let dmg = L.dmg, range = L.range*(1 + .05*UL('optics')), rate = L.rate/(1 + .05*UL('loaders'));
   if (type==='blaster') dmg *= 1 + .10*UL('blasterDmg');
   if (type==='pulse'){ dmg *= 1 + .08*UL('pulseAmp'); range *= 1 + .05*UL('pulseAmp'); }
   if (type==='frost') dmg *= 1 + .15*UL('cryo');
+  dmg *= runDmg(); rate /= runRate();
   return {dmg, range, rate, slow:L.slow, up:L.up};
 }
 const costOf = c => Math.round(c * (1 - .05*UL('bulk')));
@@ -321,7 +336,8 @@ function cleanRun(r){
   if (lives<=0) return null;
   const towers = (Array.isArray(r.towers) ? r.towers : []).slice(0, COLS*ROWS).map(t => ({type:String(t.type), lvl:Math.min(3, Math.max(0, Math.floor(+t.lvl||0))), x:Math.floor(+t.x), y:Math.floor(+t.y)}))
     .filter(t => TOWERS[t.type] && t.x>=0 && t.x<COLS && t.y>=0 && t.y<ROWS);
-  return {n: Math.max(1, Math.floor(+r.n||1)), wave, lives, credits, towers, cycle: Math.max(1, Math.floor(+r.cycle||1))};
+  const u = r.ru || {}, lv = k => Math.min(200, Math.max(0, Math.floor(+u[k]||0)));
+  return {n: Math.max(1, Math.floor(+r.n||1)), wave, lives, credits, towers, cycle: Math.max(1, Math.floor(+r.cycle||1)), ru:{dmg:lv('dmg'), rate:lv('rate'), fix:lv('fix')}};
 }
 function clean(o){
   const b = blank(); o = o || {};
@@ -584,7 +600,7 @@ let waveKills = 0;
 let rules = {};
 function setupBoard(lv){
   level = lv; rules = lv.rules || {}; buildPath(lv.path);
-  towers = []; enemies = []; shots = []; fx = []; parts = []; pops = []; spawnQ = []; wave = 0; waveActive = false; sel = null; runStars = 0; kills = 0;
+  towers = []; enemies = []; shots = []; fx = []; parts = []; pops = []; spawnQ = []; wave = 0; waveActive = false; sel = null; runStars = 0; kills = 0; ru = {dmg:0, rate:0, fix:0};
   maxLives = rules.lives || (BASE_LIVES + 3*prog.upg.hull); lives = maxLives; credits = rules.credits != null ? rules.credits : lv.credits + 30*prog.upg.credits; speed = store.speed===2 ? 2 : 1; hurt = 0; stationHit = 0;
 }
 // auto mode: the next wave starts by itself a few seconds after the last one ends
@@ -613,7 +629,7 @@ function startEndless(cont, retry, fresh){
   const run = runs()[runIdx];
   cycle = run ? run.cycle || 1 : 1;
   if (run){
-    wave = run.wave; lives = run.lives; credits = run.credits;
+    wave = run.wave; lives = run.lives; credits = run.credits; ru = {dmg:0, rate:0, fix:0, ...(run.ru || {})};
     if (retry) lives = Math.max(lives, Math.ceil(maxLives/2));   // a retry never starts hopeless
     for (const t of run.towers) if (!pathCells.has(t.x+','+t.y) && !towerAt(t.x,t.y)) towers.push({type:t.type, lvl:t.lvl, x:t.x, y:t.y, cd:0, ang:-Math.PI/2, aim:-Math.PI/2, flash:0});
   }
@@ -627,7 +643,7 @@ function startEndless(cont, retry, fresh){
 function saveEndless(){
   if (mode!=='endless' || waveActive || lives<=0 || state!=='play') return;
   const r = runs()[runIdx]; if (!r) return;
-  runs()[runIdx] = {n:r.n, wave, lives, credits, cycle, towers: towers.map(t => ({type:t.type, lvl:t.lvl, x:t.x, y:t.y}))};
+  runs()[runIdx] = {n:r.n, wave, lives, credits, cycle, ru:{...ru}, towers: towers.map(t => ({type:t.type, lvl:t.lvl, x:t.x, y:t.y}))};
   persist();
 }
 
@@ -841,7 +857,7 @@ function endlessBreach(){
   $('oCred').hidden = true;
   state = 'over'; $('hud').hidden = true; $('bottom').hidden = true; $('sheet').hidden = true; sel = null;
   // keep everything earned in the failed attempt (credits, stars, towers built during it); only the wave itself is replayed
-  const run = runs()[runIdx] = {n:runs()[runIdx].n, wave: wave-1, lives: Math.max(1, Math.ceil(maxLives/2)), credits, cycle,
+  const run = runs()[runIdx] = {n:runs()[runIdx].n, wave: wave-1, lives: Math.max(1, Math.ceil(maxLives/2)), credits, cycle, ru:{...ru},
     towers: towers.map(t => ({type:t.type, lvl:t.lvl, x:t.x, y:t.y}))};
   persist();
   $('oTitle').textContent = 'STATION BREACHED'; $('oTitle').className = 'title2 lose'; $('oRate').textContent = '';
@@ -1097,7 +1113,29 @@ function onTap(e){
   const r = cv.getBoundingClientRect(), gx = Math.floor((e.clientX - r.left - ox)/cs), gy = Math.floor((e.clientY - r.top - oy)/cs);
   if (gx<0 || gy<0 || gx>=COLS || gy>=ROWS || pathCells.has(gx+','+gy)){ closeSheet(); return; }
   if (sel && sel.x===gx && sel.y===gy){ closeSheet(); return; }
-  sel = {x:gx, y:gy}; sfx('click'); openSheet();
+  sel = {x:gx, y:gy}; sfx('click'); $('sheet').dataset.kind = ''; openSheet();
+}
+function openRunUps(){
+  if (state!=='play') return;
+  if (mode!=='endless'){ toast('RUN UPGRADES ARE FOR ENDLESS'); return; }
+  const sh = $('sheet'); if (sh.hidden) sheetOpenedAt = performance.now(); sel = null; sh.textContent = ''; sh.hidden = false; sh.dataset.kind = 'run';
+  sh.append(el('h3', null, 'RUN UPGRADES'), el('p', 'sub', `For this run only. You have ◈ ${credits}.`));
+  for (const u of RUN_UPS){
+    const l = ru[u.id], c = u.cost(l), row = el('div', 'rurow');
+    const full = u.id==='fix' && lives >= maxLives;
+    const b = btn('act gold', full ? 'FULL' : `◈ ${c}`, ()=>buyRunUp(u)); b.disabled = full || credits < c; if (!full) b.dataset.need = c;
+    row.append(el('b', null, u.id==='fix' ? u.name : `${u.name} · ${l}`), b, el('small', null, u.desc(l)));
+    sh.append(row);
+  }
+  const r = el('div', 'row'); r.append(btn('ghost', 'CLOSE', closeSheet)); sh.append(r);
+  placeWaveBtn();
+}
+function buyRunUp(u){
+  const c = u.cost(ru[u.id]); if (credits < c){ sfx('deny'); return; }
+  if (u.id==='fix'){ if (lives >= maxLives) return; lives = Math.min(maxLives, lives + 5); stationHit = .6; }
+  credits -= c; ru[u.id]++; stat('credSpent', c); sfx('upgrade');
+  toast(u.id==='fix' ? 'HULL REPAIRED · +5 ♥' : `${u.name} ${ru[u.id]}`);
+  updateHud(); openRunUps(); saveEndless();
 }
 function closeSheet(){ sel = null; $('sheet').hidden = true; placeWaveBtn(); }
 // with a tower or build panel open, the wave button sits just above it instead of hiding behind it
@@ -1180,6 +1218,7 @@ function sell(t){
 // ---------- UI ----------
 function updateHud(){
   $('hElite').textContent = `${eliteCount()}/${eliteCap()}`; $('hEliteWrap').classList.toggle('full', eliteCount() >= eliteCap()); $('hEliteWrap').hidden = !!rules.noUpgrade;
+  $('credPlus').hidden = mode!=='endless';
   $('hLives').textContent = lives; $('hCred').textContent = credits; $('hStars').textContent = fmtStars(prog.stars);
   $('hWave').textContent = mode==='endless' ? (cycle>1 ? `${roman(cycle)}-${wave}` : `WAVE ${wave}`) : `WAVE ${wave}/${level ? level.waves : 0}`;
   $('hWave').title = mode==='endless' ? `Best: ${stage(prog.endless.best||0).toLowerCase()}` : '';
@@ -1315,6 +1354,7 @@ cv.addEventListener('pointerdown', e => { e.preventDefault(); onTap(e); });
 // the tap that opens the panel must not also press a button that appears under the finger
 for (const ev of ['click','pointerup','pointerdown']) $('sheet').addEventListener(ev, e => { if (performance.now() - sheetOpenedAt < 450){ e.stopPropagation(); e.preventDefault(); } }, true);
 $('waveBtn').addEventListener('click', callWave);
+$('credBtn').addEventListener('click', ()=>{ sfx('click'); if (!$('sheet').hidden && $('sheet').dataset.kind==='run') closeSheet(); else openRunUps(); });
 $('rebootBtn').addEventListener('click', ()=>{ sfx('click'); askReboot(); });
 $('autoBtn').addEventListener('click', ()=>{ autoWave = !autoWave; store.autoWave = autoWave; writeLocal(); autoT = AUTO_DELAY; sfx('click');
   $('autoBtn').classList.toggle('on', autoWave); toast(autoWave ? 'AUTO WAVES ON' : 'AUTO WAVES OFF'); updateHud(); });
