@@ -85,6 +85,19 @@ button{font-family:var(--display);cursor:pointer;-webkit-tap-highlight-color:tra
 .play.small{font-size:15px;padding:12px 28px}
 .danger{color:var(--danger);border-color:rgba(255,93,122,.4)}
 .play.danger-act{background:var(--danger);color:#2a0008;box-shadow:none}
+#statsPanel,#shopPanel{justify-content:flex-start;padding-top:max(24px,env(safe-area-inset-top,0px))}
+.statbox{width:100%;max-width:420px;display:flex;flex-direction:column;gap:14px;text-align:left}
+.statbox h4{margin:0 0 6px;font:700 12px var(--display);letter-spacing:.2em;color:var(--accent)}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.tile{background:rgba(22,24,52,.85);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.tile span{font:600 10px var(--display);letter-spacing:.14em;color:var(--muted);text-transform:uppercase}
+.tile b{font:700 20px var(--display);font-variant-numeric:tabular-nums}
+.tile small{color:var(--muted);font-size:11px}
+.bars{display:flex;flex-direction:column;gap:7px;background:rgba(22,24,52,.85);border:1px solid var(--line);border-radius:12px;padding:12px}
+.sbar{display:grid;grid-template-columns:92px 1fr 86px;gap:10px;align-items:center;font:600 12px var(--display);letter-spacing:.04em}
+.sbar .track{height:8px;border-radius:4px;background:rgba(143,151,201,.15);overflow:hidden}
+.sbar .fill{height:100%;border-radius:4px}
+.sbar em{font-style:normal;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
 .lobbychip{position:absolute;top:max(14px,env(safe-area-inset-top,0px));left:14px;font:700 12px var(--display);letter-spacing:.14em;color:var(--muted);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:7px 14px;background:rgba(11,13,31,.4)}
 .sync{font-size:12px;color:var(--muted);margin:0;max-width:34ch}
 .play:disabled{opacity:.5;box-shadow:none}
@@ -110,8 +123,8 @@ button{font-family:var(--display);cursor:pointer;-webkit-tap-highlight-color:tra
     <div class="stats"><div><span>BEST TIME</span><strong id="mBest">0:00</strong></div><div><span>STARS</span><strong class="gold" id="mStars">0</strong></div><div><span>KILLS</span><strong id="mKills">0</strong></div></div>
     <div class="runs" id="runList"></div>
     <div class="row" id="runBtns"><button class="play" id="playBtn" type="button">PLAY</button></div>
-    <div class="row"><button class="ghost" id="shopBtn" type="button">UPGRADES</button></div>
-    <p class="how">You stay in the middle and your weapons fire on their own. Tap anywhere to call down a comet strike. Tapping an enemy also makes your blaster focus on it.</p>
+    <div class="row"><button class="ghost" id="shopBtn" type="button">★ UPGRADES</button><button class="ghost" id="statsBtn" type="button">STATS</button></div>
+    <p class="how">Every enemy you destroy earns stars, even if you leave the run. You stay in the middle and your weapons fire on their own. Tap anywhere to call down a comet strike. Tapping an enemy also makes your blaster focus on it.</p>
     <div class="row"><button class="ghost" id="musicBtn" type="button">MUSIC ON</button><button class="ghost" id="soundBtn" type="button">SOUND ON</button></div>
     <p class="sync" id="sync">Connecting to your account…</p>
   </div>
@@ -121,6 +134,12 @@ button{font-family:var(--display);cursor:pointer;-webkit-tap-highlight-color:tra
     <div class="earn" id="sStars">★ 0</div>
     <div class="shop" id="shopList"></div>
     <button class="ghost" id="shopBack" type="button">BACK</button>
+  </div>
+
+  <div class="panel solid" id="statsPanel" hidden>
+    <h2 class="title2">STATS</h2>
+    <div class="statbox" id="statBox"></div>
+    <button class="ghost" id="statsBack" type="button">BACK</button>
   </div>
 
   <div class="panel" id="lvPanel" hidden>
@@ -201,7 +220,8 @@ const KEY = 'starswarmData';
 function clean(o){ o = o || {}; const n = v => Math.max(0, Math.floor(+v || 0)), up = {};
   for (const sh of SHOP) up[sh.id] = Math.min(sh.max, n((o.up||{})[sh.id]));
   const runs = Array.isArray(o.runs) ? o.runs.filter(r => r && typeof r === 'object' && r.n > 0).slice(0, 30) : [];
-  return {best:n(o.best), stars:n(o.stars), games:n(o.games), kills:n(o.kills), bestKills:n(o.bestKills), bosses:n(o.bosses), up, runs, runN:n(o.runN), v:n(o.v)}; }
+  const st = {}; for (const k in (o.st||{})){ const v = +o.st[k]; if (isFinite(v) && v > 0) st[k] = Math.round(v*100)/100; }
+  return {best:n(o.best), stars:Math.max(0, Math.round((+o.stars || 0)*100)/100), st, games:n(o.games), kills:n(o.kills), bestKills:n(o.bestKills), bosses:n(o.bosses), up, runs, runN:n(o.runN), v:n(o.v)}; }
 let store = {}; try { store = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(e){ store = {}; }
 let prog = clean(store.guest), uid = null, fb = null, authReady = false, cloudTimer = null;
 function writeLocal(){ try { localStorage.setItem(KEY, JSON.stringify(store)); } catch(e){} }
@@ -429,18 +449,20 @@ const r1 = v => Math.round(v*10)/10;
 function snapshot(){
   let gx = 0; for (const g of gems) gx += g.v*S.xpMul;
   const dmg = {}; for (const k in runStats.dmg) dmg[k] = Math.round(runStats.dmg[k]);
-  return {n:runN, T:r1(T), lvl, xp:r1(xp + gx), kills, bosses, hp:r1(pl.hp), wl:{...wl}, pv:{...pv}, rerolls, nextSwarm, nextBoss, charge:r1(charge),
+  return {n:runN, T:r1(T), rs:Math.round(runStars*100)/100, lvl, xp:r1(xp + gx), kills, bosses, hp:r1(pl.hp), wl:{...wl}, pv:{...pv}, rerolls, nextSwarm, nextBoss, charge:r1(charge),
     pend: pendingLv + picks.filter(p => p.k === 'chest').length, dmg,
     foes: foes.filter(e => !e.dead).slice(0, 260).map(e => [e.type, Math.round(e.x), Math.round(e.y), Math.round(e.hp), Math.round(e.max), r1(e.dmg)].join(',')).join(';')};
 }
 function checkpoint(cloud){
   if (!runN || !pl || state === 'over' || state === 'menu') return;
+  prog.best = Math.max(prog.best, Math.floor(T)); prog.bestKills = Math.max(prog.bestKills, kills); stMax('maxLvl', lvl);
   const i = prog.runs.findIndex(r => r.n === runN), snap = snapshot();
   if (i >= 0) prog.runs[i] = snap; else prog.runs.push(snap);
   save(!cloud);
 }
 function startGame(run){
-  if (!run){ prog.runN = (prog.runN||0) + 1; run = null; }
+  runStars = 0; bestAtStart = prog.best;
+  if (!run){ prog.runN = (prog.runN||0) + 1; run = null; stAdd('runs'); }
   T = 0; foes = []; shots = []; ebul = []; gems = []; picks = []; parts = []; rings = []; strikes = []; texts = [];
   wl = {blaster:1}; pv = {}; xp = 0; lvl = 1; need = 5; kills = 0; bosses = 0; pendingLv = 0; rerolls = prog.up.luck;
   if (prog.up.arsenal){ const others = WEAPON_NAMES.filter(w => w !== 'blaster'); wl[others[Math.floor(Math.random()*others.length)]] = 1; }
@@ -452,7 +474,7 @@ function startGame(run){
   if (run){
     runN = run.n; T = +run.T || 0; lvl = Math.max(1, run.lvl|0); need = needFor(lvl); xp = +run.xp || 0; kills = run.kills|0; bosses = run.bosses|0;
     wl = {...(run.wl||{blaster:1})}; pv = {...(run.pv||{})}; rerolls = run.rerolls|0; nextSwarm = +run.nextSwarm || 180; nextBoss = +run.nextBoss || 150;
-    charge = Math.min(1, +run.charge || 0); pendingLv = run.pend|0; runStats.dmg = {...(run.dmg||{})};
+    runStars = +run.rs || 0; charge = Math.min(1, +run.charge || 0); pendingLv = run.pend|0; runStats.dmg = {...(run.dmg||{})};
     S = stat(); pl.hp = Math.min(S.maxHp, Math.max(1, +run.hp || S.maxHp));
     for (const row of String(run.foes||'').split(';')){ const f = row.split(','); if (!ETYPES[f[0]] || f.length < 6) continue; const e = spawnFoe(f[0], +f[1], +f[2]); e.hp = +f[3]; e.max = +f[4]; e.dmg = +f[5]; }
     while (xp >= need){ xp -= need; lvl++; need = needFor(lvl); pendingLv++; }
@@ -462,7 +484,7 @@ function startGame(run){
   }
   saveT = 0; cloudT = 0; checkpoint(true);
   state = 'play';
-  for (const id of ['menu','over','pausePanel','lvPanel','shopPanel']) $(id).hidden = true;
+  for (const id of ['menu','over','pausePanel','lvPanel','shopPanel','statsPanel']) $(id).hidden = true;
   $('hud').hidden = false; updateHud();
 }
 
@@ -490,11 +512,13 @@ function pickType(){
 function hit(e, d, src){
   if (e.dead) return;
   d *= S.dmg; if (S.crit && Math.random() < S.crit) d *= 2; const real = Math.min(d, e.hp); e.hp -= d; e.flash = .09;
-  runStats.dmg[src] = (runStats.dmg[src]||0) + real;
+  runStats.dmg[src] = (runStats.dmg[src]||0) + real; stAdd('dmg_'+src, real); stMax('biggestHit', Math.round(d));
   if (e.hp <= 0) kill(e); else SFX.hit();
 }
 function kill(e){
   e.dead = true; kills++; runStats.kills[e.type] = (runStats.kills[e.type]||0) + 1;
+  const gain = (STARV[e.type]||0) * (1 + .1*prog.up.fortune); runStars += gain; prog.stars = Math.round((prog.stars + gain)*1000)/1000;
+  prog.kills++; if (e.type === 'boss') prog.bosses++; stAdd('kill_'+e.type); stAdd('starsEarned', gain);
   burst(e.x, e.y, e.type, e.type === 'boss' ? 40 : 7);
   if (e.type === 'boss'){
     bosses++; SFX.big(); shake = .6;
@@ -515,11 +539,16 @@ const PCOL = {rock:'201,180,156', comet:'170,235,255', iron:'169,178,200', cryst
 function burst(x, y, type, n){ if (parts.length > 500) return; for (let i=0;i<n;i++){ const a = Math.random()*TAU, v = rnd(40, type === 'boss' ? 380 : 170); parts.push({x, y, vx:Math.cos(a)*v, vy:Math.sin(a)*v, life:rnd(.3,.7), max:.7, rgb:PCOL[type], s:rnd(1.5,3.2)}); } }
 function hurt(d){
   if (state !== 'play') return;
-  pl.hp -= d*S.taken; pl.inv = .25; shake = Math.max(shake, .22); SFX.hurt();
+  pl.hp -= d*S.taken; stAdd('taken', d*S.taken); pl.inv = .25; shake = Math.max(shake, .22); SFX.hurt();
   if (pl.hp <= 0){ pl.hp = 0; gameOver(); }
 }
-function popShot(b){ b.life = 0; burst(b.x, b.y, 'probe', 5); SFX.hit(); }
+function popShot(b){ stAdd('popped'); b.life = 0; burst(b.x, b.y, 'probe', 5); SFX.hit(); }
 function popShots(x, y, R){ for (const b of ebul){ if (b.life > 0 && (b.x-x)**2 + (b.y-y)**2 < (R+b.r)**2) popShot(b); } }
+const STARV = {rock:.03, comet:.03, shard:.02, crystal:.08, probe:.12, iron:.15, boss:5};
+let runStars = 0, bestAtStart = 0;
+const fmtS = n => (Math.floor((+n || 0)*100)/100).toLocaleString('en-US', {maximumFractionDigits:2});
+function stAdd(k, v){ prog.st[k] = (prog.st[k]||0) + (v === undefined ? 1 : v); }
+function stMax(k, v){ if (v > (prog.st[k]||0)) prog.st[k] = v; }
 function nearest(x, y, maxD){ let best = null, bd = maxD*maxD; for (const e of foes){ if (e.dead) continue; const d = (e.x-x)**2 + (e.y-y)**2; if (d < bd){ bd = d; best = e; } } return best; }
 
 function fireWeapons(dt){
@@ -623,7 +652,7 @@ function update(dt){
       for (const e of foes){ if (!e.dead && Math.hypot(e.x-m.x, e.y-m.y) < m.R + e.r){ if (e.type !== 'boss'){ const dd = Math.hypot(e.x-m.x, e.y-m.y)||1; e.kx += (e.x-m.x)/dd*180; e.ky += (e.y-m.y)/dd*180; } hit(e, m.d, 'strike'); } } } }
   meteors = meteors.filter(m => m.t < m.dur + .05);
   shake = Math.max(0, shake - dt);
-  saveT += dt; cloudT += dt;
+  saveT += dt; cloudT += dt; stAdd('time', dt);
   if (saveT >= 5){ saveT = 0; const c = cloudT >= 30; if (c) cloudT = 0; checkpoint(c); }
   if (pendingLv > 0 && state === 'play') openLevelUp();
   updateHud();
@@ -637,7 +666,7 @@ function collect(p){
 function strikeCd(){ return 6 * Math.pow(.92, prog.up.comet); }
 function strikeAt(x, y){
   if (charge < 1) return false;
-  charge = 0; SFX.launch();
+  charge = 0; SFX.launch(); stAdd('strikes');
   meteors.push({x, y, t:0, dur:.38, R:78, d:60*(1 + T/120)*(1 + .15*prog.up.comet), hit:false});
   return true;
 }
@@ -672,6 +701,7 @@ function renderCards(){
   $('rerollBtn').textContent = `REROLL (${rerolls})`; $('rerollBtn').hidden = prog.up.luck === 0; $('rerollBtn').disabled = rerolls <= 0;
 }
 function choose(ch){
+  stAdd('picks'); stMax('maxLvl', lvl);
   SFX.click();
   if (ch.kind === 'w') wl[ch.id] = ch.l;
   else if (ch.kind === 'p'){ pv[ch.id] = ch.l; const oldMax = S.maxHp; S = stat(); if (ch.id === 'hull') pl.hp += S.maxHp - oldMax; }
@@ -762,22 +792,21 @@ function draw(){
 }
 
 // ---------- HUD and panels ----------
-function earned(){ return Math.floor((Math.floor(T/12) + Math.floor(kills/30) + bosses*8) * (1 + .1*prog.up.fortune)); }
 let hudCache = '';
 function updateHud(){
-  const s = `${lvl}|${Math.floor(T)}|${kills}|${Math.round(xp/need*100)}`; if (s === hudCache) return; hudCache = s;
+  const s = `${lvl}|${Math.floor(T)}|${kills}|${Math.round(xp/need*100)}|${Math.floor(runStars*10)}`; if (s === hudCache) return; hudCache = s;
   $('hLv').textContent = 'LV ' + lvl; $('hTime').textContent = fmtT(T);
-  $('hKills').innerHTML = `${kills.toLocaleString('en-US')}<br><b>★ ${earned()}</b>`;
+  $('hKills').innerHTML = `${kills.toLocaleString('en-US')}<br><b>★ ${fmtS(runStars)}</b>`;
   $('xpFill').style.width = Math.min(100, xp/need*100) + '%';
 }
 function gameOver(){
   state = 'over'; SFX.over(); $('banner').classList.remove('on');
-  const st = earned(), isBest = Math.floor(T) > prog.best;
+  const isBest = Math.floor(T) > bestAtStart; stAdd('finished'); stMax('maxLvl', lvl); stMax('mostKills', kills);
   prog.runs = prog.runs.filter(r => r.n !== runN); runN = 0;
-  prog.stars += st; prog.games++; prog.kills += kills; prog.bosses += bosses; prog.best = Math.max(prog.best, Math.floor(T)); prog.bestKills = Math.max(prog.bestKills, kills); save();
+  prog.games++; prog.best = Math.max(prog.best, Math.floor(T)); prog.bestKills = Math.max(prog.bestKills, kills); save();
   $('oTime').textContent = fmtT(T); $('oBest').hidden = !isBest;
   $('oText').textContent = `Level ${lvl} · ${kills.toLocaleString('en-US')} kills${bosses ? ` · ${bosses} giant${bosses>1?'s':''}` : ''}`;
-  $('oStars').textContent = `+★ ${st}`;
+  $('oStars').textContent = `+★ ${fmtS(runStars)} this run`;
   const box = $('oDmg'); box.innerHTML = '';
   const rows = Object.entries(runStats.dmg).sort((a,b) => b[1]-a[1]), tot = rows.reduce((s,[,v]) => s+v, 0) || 1;
   for (const [id, val] of rows){ const pct = Math.round(val/tot*100), r = document.createElement('div'); r.className = 'r';
@@ -789,7 +818,7 @@ function resume(){ if (state !== 'paused') return; state = 'play'; $('pausePanel
 function renderOwned(){ const b = $('pOwned'); b.innerHTML = ''; for (const [id,l] of [...Object.entries(wl), ...Object.entries(pv)]){ if (!W[id] && !P[id]) continue; const c = iconFor(id, 30); c.title = `${(W[id]||P[id]).name} LV ${l}`; b.append(c); } }
 function refreshToggles(){ for (const id of ['musicBtn','pMusic']) $(id).textContent = musicOn ? 'MUSIC ON' : 'MUSIC OFF'; for (const id of ['soundBtn','pSound']) $(id).textContent = muted ? 'SOUND OFF' : 'SOUND ON'; }
 function refreshMenu(){
-  $('mBest').textContent = fmtT(prog.best); $('mStars').textContent = prog.stars.toLocaleString('en-US'); $('mKills').textContent = short(prog.kills);
+  $('mBest').textContent = fmtT(prog.best); $('mStars').textContent = fmtS(prog.stars); $('mKills').textContent = short(prog.kills);
   refreshToggles(); renderRuns(); $('againBtn').disabled = !authReady;
   if (!authReady) $('sync').textContent = 'Connecting to your account…';
 }
@@ -819,15 +848,44 @@ function renderRuns(){
   }
   row.append(btn(all.length ? 'ghost' : 'play', all.length ? '+ NEW RUN' : 'PLAY', () => { if (!authReady) return; SFX.click(); startGame(); }));
 }
+function renderStats(){
+  const g = k => prog.st[k] || 0, box = $('statBox'); box.textContent = '';
+  const WIDS = [...WEAPON_NAMES, 'strike'], wdef = id => W[id] || STRIKE;
+  const ETS = ['rock','comet','iron','crystal','shard','probe','boss'], ECOL = {rock:'#c9b49c', comet:'#aeeaff', iron:'#a9b2c8', crystal:'#e6aaff', shard:'#d9a0ff', probe:'#ff5d7a', boss:'#ff6e5a'};
+  const totalDmg = WIDS.reduce((a,w) => a + g('dmg_'+w), 0), totalKills = ETS.reduce((a,e) => a + g('kill_'+e), 0);
+  let fav = null; for (const w of WIDS) if (g('dmg_'+w) > 0 && (!fav || g('dmg_'+w) > g('dmg_'+fav))) fav = w;
+  const section = (title, node) => { const d = el('div'); d.append(el('h4', null, title), node); box.append(d); };
+  const tiles = list => { const t = el('div', 'tiles'); for (const [k, v, sub] of list){ const d = el('div', 'tile'); d.append(el('span', null, k), el('b', null, v)); if (sub) d.append(el('small', null, sub)); t.append(d); } return t; };
+  const bars = (list, total) => { const b = el('div', 'bars');
+    for (const [name, v, col] of list){ const r = el('div', 'sbar'), tr = el('div', 'track'), f = el('div', 'fill'), pct = total ? v/total*100 : 0;
+      f.style.width = pct + '%'; f.style.background = col; tr.append(f);
+      r.append(el('span', null, name), tr, el('em', null, `${short(v)} · ${Math.round(pct)}%`)); b.append(r); } return b; };
+  const fmtN = n => Math.round(n).toLocaleString('en-US');
+  const hours = sec => sec >= 3600 ? `${Math.floor(sec/3600)}h ${Math.floor(sec%3600/60)}m` : fmtT(sec);
+  section('OVERVIEW', tiles([
+    ['Best time', fmtT(prog.best)], ['Time defending', hours(g('time'))],
+    ['Enemies destroyed', fmtN(totalKills)], ['Total damage', short(totalDmg)],
+    ['Stars earned', '★ ' + fmtS(g('starsEarned'))], ['Highest level', fmtN(g('maxLvl') || 0)],
+    ['Most kills in a run', fmtN(Math.max(g('mostKills'), prog.bestKills))], ['Biggest hit', fmtN(g('biggestHit'))],
+  ]));
+  section('DAMAGE BY WEAPON', bars(WIDS.map(w => [wdef(w).name, g('dmg_'+w), wdef(w).col]), totalDmg));
+  section('ENEMIES DESTROYED', bars(ETS.map(e => [KNAMES[e], g('kill_'+e), ECOL[e]]), totalKills));
+  section('RUNS', tiles([
+    ['Runs started', fmtN(g('runs'))], ['Runs finished', fmtN(g('finished')), prog.runs.length ? `${prog.runs.length} still open` : null],
+    ['Giants beaten', fmtN(g('kill_boss'))], ['Top weapon', fav ? wdef(fav).name : '—', fav ? `${Math.round(g('dmg_'+fav)/Math.max(1,totalDmg)*100)}% of all damage` : null],
+    ['Comet strikes', fmtN(g('strikes'))], ['Red shots destroyed', fmtN(g('popped'))],
+    ['Upgrades picked', fmtN(g('picks'))], ['Damage taken', short(g('taken'))],
+  ]));
+}
 function cost(s){ return Math.round(s.base * COSTM[prog.up[s.id]]); }
 function renderShop(){
-  $('sStars').textContent = '★ ' + prog.stars.toLocaleString('en-US');
+  $('sStars').textContent = '★ ' + fmtS(prog.stars);
   const box = $('shopList'); box.innerHTML = '';
   for (const s of SHOP){ const l = prog.up[s.id], maxed = l >= s.max, c = maxed ? 0 : cost(s);
     const row = document.createElement('div'); row.className = 'srow';
     row.innerHTML = `<div class="t"><div class="nm">${s.name}</div><div class="ds">${s.desc}</div><div class="pips">${Array.from({length:s.max}, (_,i) => `<i class="${i<l?'on':''}"></i>`).join('')}</div></div>`;
     const b = document.createElement('button'); b.type = 'button'; b.className = 'buy'; b.textContent = maxed ? 'MAX' : '★ ' + c; b.disabled = maxed || prog.stars < c;
-    b.addEventListener('click', () => { if (prog.up[s.id] >= s.max || prog.stars < cost(s)) return; prog.stars -= cost(s); prog.up[s.id]++; save(); SFX.pick(); renderShop(); });
+    b.addEventListener('click', () => { if (prog.up[s.id] >= s.max || prog.stars < cost(s)) return; prog.stars = Math.round((prog.stars - cost(s))*1000)/1000; prog.up[s.id]++; save(); SFX.pick(); renderShop(); });
     row.append(b); box.append(row); }
 }
 
@@ -842,6 +900,8 @@ cv.addEventListener('pointerdown', e => {
 addEventListener('keydown', e => { if (e.code === 'Escape' || e.code === 'KeyP'){ if (state === 'play') pause(); else if (state === 'paused') resume(); } });
 $('againBtn').addEventListener('click', () => { SFX.click(); startGame(); });
 $('menuBtn').addEventListener('click', () => { SFX.click(); state = 'menu'; $('over').hidden = true; $('menu').hidden = false; refreshMenu(); });
+$('statsBtn').addEventListener('click', () => { SFX.click(); $('menu').hidden = true; renderStats(); $('statsPanel').hidden = false; $('statsPanel').scrollTop = 0; });
+$('statsBack').addEventListener('click', () => { SFX.click(); $('statsPanel').hidden = true; refreshMenu(); $('menu').hidden = false; });
 $('shopBtn').addEventListener('click', () => { SFX.click(); $('menu').hidden = true; renderShop(); $('shopPanel').hidden = false; });
 $('shopBack').addEventListener('click', () => { SFX.click(); $('shopPanel').hidden = true; refreshMenu(); $('menu').hidden = false; });
 $('pauseBtn').addEventListener('click', () => { SFX.click(); pause(); });
