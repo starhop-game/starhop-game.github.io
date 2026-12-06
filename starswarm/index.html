@@ -49,6 +49,9 @@ button{font-family:var(--display);cursor:pointer;-webkit-tap-highlight-color:tra
 .cards{display:flex;flex-direction:column;gap:10px;width:min(360px,100%)}
 .card{display:flex;align-items:center;gap:12px;text-align:left;padding:12px 14px;border-radius:16px;background:rgba(22,24,52,.92);border:1px solid var(--line);color:var(--ink)}
 .card:active{transform:scale(.98)}
+.card.evo{border-color:rgba(255,207,90,.7);box-shadow:0 0 18px rgba(255,207,90,.25)}
+.badge.evo{background:rgba(255,207,90,.22);color:var(--flare)}
+.slots{font:700 11px var(--display);letter-spacing:.14em;color:var(--muted)}
 .card canvas{width:46px;height:46px;flex:none}
 .card .nm{font:700 15px var(--display);letter-spacing:.04em;display:flex;gap:8px;align-items:center}
 .card .ds{font:400 13px var(--body);color:var(--muted);margin-top:2px}
@@ -143,7 +146,8 @@ button{font-family:var(--display);cursor:pointer;-webkit-tap-highlight-color:tra
   </div>
 
   <div class="panel" id="lvPanel" hidden>
-    <h2 class="title2" style="color:var(--orbit)">LEVEL UP</h2>
+    <h2 class="title2" style="color:var(--orbit)" id="lvTitle">LEVEL UP</h2>
+    <div class="slots" id="lvSlots"></div>
     <div class="cards" id="cards"></div>
     <button class="ghost" id="rerollBtn" type="button">REROLL</button>
   </div>
@@ -177,23 +181,45 @@ const short = n => n >= 1e6 ? (n/1e6).toFixed(1).replace(/\.0$/,'') + 'M' : n >=
 
 // ---------- weapons and passives (level 1..5) ----------
 const up = (l, first, parts) => l === 1 ? first : parts.filter(Boolean).join(' · ');
+const L5 = l => Math.min(l, 5);
 const W = {
   blaster:{name:'Star Blaster', col:'#6ee7ff',
-    dmg:l => 14 + 6*(l-1), cd:l => .38*[1,.9,.82,.74,.66][l-1], shots:l => [1,1,2,2,3][l-1], pierce:l => l >= 4 ? 1 : 0,
+    dmg:l => (14 + 6*(L5(l)-1)) * (l>5 ? 1.5 : 1), cd:l => .38*[1,.9,.82,.74,.66][L5(l)-1] * (l>5 ? .8 : 1), shots:l => l>5 ? 5 : [1,1,2,2,3][l-1], pierce:l => l>5 ? 3 : l >= 4 ? 1 : 0,
     desc:l => up(l, 'Shoots the closest enemy or shot · 14 dmg', ['+6 dmg', W.blaster.shots(l) > W.blaster.shots(l-1) ? `+1 shot (${W.blaster.shots(l)} total)` : '', 'fires faster', l === 4 ? 'shots pierce' : ''])},
   moons:{name:'Moon Guard', col:'#c9cde0',
-    count:l => l, dmg:l => 12 + 5*l, rad:l => 62 + 5*l, spin:l => 2.4 + .2*l,
+    count:l => l>5 ? 7 : l, dmg:l => (12 + 5*L5(l)) * (l>5 ? 1.8 : 1), rad:l => 62 + 5*L5(l) + (l>5 ? 22 : 0), spin:l => 2.4 + .2*L5(l),
     desc:l => up(l, 'A moon orbits you and hits what it touches · 17 dmg', [`+1 moon (${l} total)`, '+5 dmg'])},
   nova:{name:'Nova Pulse', col:'#b98cff',
-    cd:l => 4 - .35*l, rad:l => 86 + 18*l, dmg:l => 20 + 12*l,
+    cd:l => l>5 ? 1.8 : 4 - .35*l, rad:l => (86 + 18*L5(l)) * (l>5 ? 1.4 : 1), dmg:l => (20 + 12*L5(l)) * (l>5 ? 1.6 : 1),
     desc:l => up(l, 'Shockwave every 3.6s · 32 dmg', ['+12 dmg', 'wider', `every ${(4-.35*l).toFixed(1)}s`])},
   flare:{name:'Solar Flare', col:'#ffcf5a',
-    cd:l => 2.3 - .2*l, n:l => [1,2,2,3,4][l-1], dmg:l => 36 + 16*l, rad:l => 38 + 5*l,
+    cd:l => l>5 ? 1.2 : 2.3 - .2*l, n:l => l>5 ? 7 : [1,2,2,3,4][l-1], dmg:l => (36 + 16*L5(l)) * (l>5 ? 1.5 : 1), rad:l => 38 + 5*L5(l) + (l>5 ? 20 : 0),
     desc:l => up(l, 'A sun strike every 2.1s · 52 dmg', [W.flare.n(l) > W.flare.n(l-1) ? `+1 strike (${W.flare.n(l)} at once)` : '', '+16 dmg', 'more often'])},
   frost:{name:'Frost Halo', col:'#9fe8ff',
-    rad:l => 64 + 14*l, slow:l => 12 + 6*l, dps:l => 4 + 4*l,
+    rad:l => 64 + 14*L5(l) + (l>5 ? 40 : 0), slow:l => l>5 ? 60 : 12 + 6*l, dps:l => (4 + 4*L5(l)) * (l>5 ? 2.5 : 1),
     desc:l => up(l, 'Slows nearby enemies 18% · 8 dmg/s', [`slows ${12+6*l}% (+6%)`, '+4 dmg/s', 'wider'])},
+  chain:{name:'Ion Chain', col:'#7df9ff',
+    cd:l => l>5 ? .7 : 1.6 - .12*l, dmg:l => (16 + 8*L5(l)) * (l>5 ? 1.6 : 1), jumps:l => l>5 ? 10 : l + 1,
+    desc:l => up(l, 'Lightning jumps between 2 enemies · 24 dmg', [`jumps to ${l+1} enemies (+1)`, '+8 dmg', 'more often'])},
+  laser:{name:'Star Laser', col:'#ff7ad9',
+    beams:l => l>5 ? 3 : l >= 5 ? 2 : 1, len:l => 150 + 20*L5(l) + (l>5 ? 60 : 0), spin:l => 1.2 + .1*L5(l), dps:l => (22 + 11*L5(l)) * (l>5 ? 2 : 1),
+    desc:l => up(l, 'A sweeping beam circles you · 33 dmg/s', [l === 5 ? '+1 beam (2 total)' : '', '+11 dmg/s', 'longer'])},
+  well:{name:'Gravity Well', col:'#9b7bff',
+    cd:l => l>5 ? 3.5 : 5.5 - .4*l, life:l => l>5 ? 5 : 3, rad:l => (70 + 10*L5(l)) * (l>5 ? 1.4 : 1), dps:l => (14 + 8*L5(l)) * (l>5 ? 2 : 1), boom:l => l>5 ? 220 : 0,
+    desc:l => up(l, 'A black hole pulls enemies in and crushes them · 22 dmg/s', ['+8 dmg/s', 'wider', 'more often'])},
 };
+const EVO = {
+  blaster:{name:'Quasar Cannon', pair:'haste', desc:'5 piercing shots, much harder hits'},
+  moons:{name:'Moon Legion', pair:'hull', desc:'7 big moons on a wider orbit'},
+  nova:{name:'Supernova', pair:'armor', desc:'A huge shockwave every 1.8s'},
+  flare:{name:'Sunstorm', pair:'crit', desc:'7 bigger sun strikes, twice as often'},
+  frost:{name:'Absolute Zero', pair:'regen', desc:'Slows 60% over a wide area, freezing damage'},
+  chain:{name:'Storm Web', pair:'core', desc:'Lightning jumps to 10 enemies, very fast'},
+  laser:{name:'Sunbeam', pair:'growth', desc:'3 long beams, double damage'},
+  well:{name:'Singularity', pair:'crit', desc:'Huge black holes that explode when they close'},
+};
+const MAXW = 4, MAXP = 4;
+const wname = id => wl[id] > 5 && EVO[id] ? EVO[id].name : W[id].name;
 const P = {
   hull:{name:'Hull Plating', col:'#5ee0a0', desc:() => 'Max HP +25 and repair 25'},
   armor:{name:'Crust Shield', col:'#ffb547', desc:() => 'Take 8% less damage'},
@@ -210,7 +236,7 @@ const SHOP = [
   {id:'fortune', name:'Lucky Stars',    desc:'+10% stars from runs',   base:10, max:5},
   {id:'luck',    name:'Second Chance',  desc:'+1 reroll each run',     base:25, max:3},
   {id:'comet',   name:'Comet Core',     desc:'Comet strike: +15% dmg, recharges faster', base:12, max:5},
-  {id:'arsenal', name:'Twin Arsenal',   desc:'Start with a 2nd weapon',base:60, max:1},
+  {id:'arsenal', name:'Twin Arsenal',   desc:'Pick one more weapon at the start',base:60, max:1},
 ];
 const COSTM = [1,2,3.5,5.5,8];
 const WEAPON_NAMES = Object.keys(W);
@@ -287,6 +313,8 @@ const SFX = {
   pick:  () => tone(880, .12, 'triangle', .04, 300),
   launch: () => tone(1200, .35, 'sawtooth', .02, -1000),
   boom:  () => { tone(90, .5, 'sine', .08, -40); tone(300, .25, 'square', .015, -250); },
+  zap:   () => sfx('zap', 80, () => tone(1600, .12, 'sawtooth', .012, -1200)),
+  well:  () => tone(70, .8, 'sine', .05, 40),
   boss:  () => [110,104,98].forEach((f,i) => tone(f, .6, 'sawtooth', .04, 0, i*.35)),
   big:   () => [392,523,659,784,1047].forEach((f,i) => tone(f, .35, 'triangle', .05, 0, i*.08)),
   over:  () => [392,330,262,196].forEach((f,i) => tone(f, .5, 'sawtooth', .035, -20, i*.18)),
@@ -397,15 +425,19 @@ function drawBoss(c, e, t){
   shade(c, x, y, r);
   c.strokeStyle = 'rgba(255,140,120,.8)'; c.lineWidth = r*.09; c.beginPath(); c.ellipse(x,y,r*1.42,r*.4,-.3,0,Math.PI); c.stroke();
 }
-function iconFor(id, size){
+function iconFor(id, size, evo){
   const c = document.createElement('canvas'); c.width = c.height = size*2; const g = c.getContext('2d'); g.scale(2,2); g.translate(size/2, size/2);
   const r = size*.42, col = (W[id]||P[id]).col;
   g.fillStyle = 'rgba(255,255,255,.06)'; g.beginPath(); g.arc(0,0,r,0,TAU); g.fill(); g.strokeStyle = col; g.globalAlpha = .55; g.lineWidth = 1.5; g.stroke(); g.globalAlpha = 1;
+  if (evo){ g.strokeStyle = '#ffcf5a'; g.lineWidth = 2.6; g.beginPath(); g.arc(0,0,r,0,TAU); g.stroke(); }
   g.strokeStyle = col; g.fillStyle = col; g.lineCap = 'round'; g.lineWidth = 2.4;
   if (id==='blaster'){ g.beginPath(); g.moveTo(-r*.55,r*.35); g.lineTo(r*.55,-r*.35); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(r*.55,-r*.35,r*.16,0,TAU); g.fill(); }
   else if (id==='moons'){ g.save(); g.scale(.5,.5); DRAW.moon(g, r*.8); g.restore(); g.globalAlpha = .6; g.lineWidth = 1; g.beginPath(); g.arc(0,0,r*.72,0,TAU); g.stroke(); }
   else if (id==='nova'){ for (const k of [.3,.55,.8]){ g.globalAlpha = 1.1-k; g.beginPath(); g.arc(0,0,r*k,0,TAU); g.stroke(); } }
   else if (id==='flare'){ g.beginPath(); for (let i=0;i<10;i++){ const q = i/10*TAU - Math.PI/2, rr = i%2 ? r*.28 : r*.7; g.lineTo(Math.cos(q)*rr, Math.sin(q)*rr); } g.closePath(); g.fill(); }
+  else if (id==='chain'){ g.lineWidth = 2.2; g.beginPath(); g.moveTo(-r*.5,-r*.55); g.lineTo(r*.05,-r*.05); g.lineTo(-r*.15,r*.05); g.lineTo(r*.5,r*.55); g.stroke(); }
+  else if (id==='laser'){ g.lineWidth = 3; g.beginPath(); g.moveTo(0,0); g.lineTo(r*.7,-r*.45); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(0,0,r*.2,0,TAU); g.fill(); }
+  else if (id==='well'){ g.lineWidth = 1.6; for (const k of [.3,.5,.7]){ g.beginPath(); g.arc(0,0,r*k,k*4,k*4+3.4); g.stroke(); } g.fillStyle = '#000'; g.beginPath(); g.arc(0,0,r*.18,0,TAU); g.fill(); }
   else if (id==='frost'){ g.lineWidth = 2; for (let i=0;i<3;i++){ const q = i/3*Math.PI; g.beginPath(); g.moveTo(Math.cos(q)*r*.65, Math.sin(q)*r*.65); g.lineTo(-Math.cos(q)*r*.65, -Math.sin(q)*r*.65); g.stroke(); } }
   else { g.font = `700 ${Math.round(r)}px "Chakra Petch", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText({hull:'+', armor:'◈', core:'✦', crit:'✕', regen:'♥', haste:'≫', growth:'★'}[id], 0, 1); }
@@ -425,7 +457,7 @@ const ETYPES = {
 const KNAMES = {rock:'Asteroids', comet:'Comets', iron:'Iron meteors', crystal:'Crystals', shard:'Shards', probe:'Probes', boss:'Giants'};
 
 // ---------- game state ----------
-let state = 'menu', T = 0, pl = null, foes = [], shots = [], ebul = [], gems = [], picks = [], parts = [], rings = [], strikes = [], texts = [];
+let state = 'menu', T = 0, pl = null, foes = [], shots = [], ebul = [], gems = [], picks = [], parts = [], rings = [], strikes = [], texts = [], zaps = [], wells = [], laserAng = 0;
 let wl = {}, pv = {}, xp = 0, lvl = 1, need = 6, kills = 0, bosses = 0, pendingLv = 0, rerolls = 0, choices = [], lvOpenedAt = 0;
 let spawnAcc = 0, nextSwarm = 60, nextBoss = 150, bossWarn = 0, shake = 0, moonAng = 0, cdT = {}, runStats = null, cam = {x:0, y:0}, meteors = [], charge = 1, focus = null;
 
@@ -449,7 +481,7 @@ const r1 = v => Math.round(v*10)/10;
 function snapshot(){
   let gx = 0; for (const g of gems) gx += g.v*S.xpMul;
   const dmg = {}; for (const k in runStats.dmg) dmg[k] = Math.round(runStats.dmg[k]);
-  return {n:runN, T:r1(T), rs:Math.round(runStars*100)/100, lvl, xp:r1(xp + gx), kills, bosses, hp:r1(pl.hp), wl:{...wl}, pv:{...pv}, rerolls, nextSwarm, nextBoss, charge:r1(charge),
+  return {n:runN, sp:startPicks, T:r1(T), rs:Math.round(runStars*100)/100, lvl, xp:r1(xp + gx), kills, bosses, hp:r1(pl.hp), wl:{...wl}, pv:{...pv}, rerolls, nextSwarm, nextBoss, charge:r1(charge),
     pend: pendingLv + picks.filter(p => p.k === 'chest').length, dmg,
     foes: foes.filter(e => !e.dead).slice(0, 260).map(e => [e.type, Math.round(e.x), Math.round(e.y), Math.round(e.hp), Math.round(e.max), r1(e.dmg)].join(',')).join(';')};
 }
@@ -463,9 +495,8 @@ function checkpoint(cloud){
 function startGame(run){
   runStars = 0; bestAtStart = prog.best;
   if (!run){ prog.runN = (prog.runN||0) + 1; run = null; stAdd('runs'); }
-  T = 0; foes = []; shots = []; ebul = []; gems = []; picks = []; parts = []; rings = []; strikes = []; texts = [];
-  wl = {blaster:1}; pv = {}; xp = 0; lvl = 1; need = 5; kills = 0; bosses = 0; pendingLv = 0; rerolls = prog.up.luck;
-  if (prog.up.arsenal){ const others = WEAPON_NAMES.filter(w => w !== 'blaster'); wl[others[Math.floor(Math.random()*others.length)]] = 1; }
+  T = 0; foes = []; shots = []; ebul = []; gems = []; picks = []; parts = []; rings = []; strikes = []; texts = []; zaps = []; wells = []; laserAng = 0;
+  wl = {blaster:1}; pv = {}; startPicks = 1 + prog.up.arsenal; xp = 0; lvl = 1; need = 5; kills = 0; bosses = 0; pendingLv = 0; rerolls = prog.up.luck;
   spawnAcc = 0; nextSwarm = 180; nextBoss = 150; bossWarn = 0; shake = 0; moonAng = 0; cdT = {}; meteors = []; charge = 1; focus = null;
   runStats = {dmg:{}, kills:{}, hurt:{}};
   S = stat();
@@ -473,7 +504,7 @@ function startGame(run){
   cam.x = 0; cam.y = 0;
   if (run){
     runN = run.n; T = +run.T || 0; lvl = Math.max(1, run.lvl|0); need = needFor(lvl); xp = +run.xp || 0; kills = run.kills|0; bosses = run.bosses|0;
-    wl = {...(run.wl||{blaster:1})}; pv = {...(run.pv||{})}; rerolls = run.rerolls|0; nextSwarm = +run.nextSwarm || 180; nextBoss = +run.nextBoss || 150;
+    wl = {...(run.wl||{})}; startPicks = run.sp|0; if (!wl.blaster && !Object.keys(wl).length) wl.blaster = 1; pv = {...(run.pv||{})}; rerolls = run.rerolls|0; nextSwarm = +run.nextSwarm || 180; nextBoss = +run.nextBoss || 150;
     runStars = +run.rs || 0; charge = Math.min(1, +run.charge || 0); pendingLv = run.pend|0; runStats.dmg = {...(run.dmg||{})};
     S = stat(); pl.hp = Math.min(S.maxHp, Math.max(1, +run.hp || S.maxHp));
     for (const row of String(run.foes||'').split(';')){ const f = row.split(','); if (!ETYPES[f[0]] || f.length < 6) continue; const e = spawnFoe(f[0], +f[1], +f[2]); e.hp = +f[3]; e.max = +f[4]; e.dmg = +f[5]; }
@@ -575,7 +606,28 @@ function fireWeapons(dt){
     moonAng += W.moons.spin(l)*dt;
     for (let i=0;i<n;i++){ const a = moonAng + i/n*TAU, mx = pl.x + Math.cos(a)*R, my = pl.y + Math.sin(a)*R;
       popShots(mx, my, 13);
-      for (const e of foes){ if (e.dead || e.moonHit > 0) continue; if ((e.x-mx)**2 + (e.y-my)**2 < (e.r+11)**2){ e.moonHit = .45; if (e.type !== 'boss'){ const dd = Math.hypot(e.x-pl.x, e.y-pl.y)||1; e.kx += (e.x-pl.x)/dd*120; e.ky += (e.y-pl.y)/dd*120; } hit(e, W.moons.dmg(l), 'moons'); } } } }
+      for (const e of foes){ if (e.dead || e.moonHit > 0) continue; if ((e.x-mx)**2 + (e.y-my)**2 < (e.r + (l > 5 ? 15 : 11))**2){ e.moonHit = .45; if (e.type !== 'boss'){ const dd = Math.hypot(e.x-pl.x, e.y-pl.y)||1; e.kx += (e.x-pl.x)/dd*120; e.ky += (e.y-pl.y)/dd*120; } hit(e, W.moons.dmg(l), 'moons'); } } } }
+  if (wl.chain){ const l = wl.chain; cdT.chain = (cdT.chain === undefined ? .8 : cdT.chain) - dt;
+    if (cdT.chain <= 0){ let cur = nearest(pl.x, pl.y, 380);
+      if (cur){ cdT.chain = W.chain.cd(l)*cdm; const pts = [[pl.x, pl.y]], seen = new Set();
+        for (let k=0;k<W.chain.jumps(l) && cur;k++){ seen.add(cur); pts.push([cur.x, cur.y]); const cx = cur.x, cy = cur.y; hit(cur, W.chain.dmg(l), 'chain');
+          let nx = null, nd = 170*170; for (const e of foes){ if (e.dead || seen.has(e)) continue; const d = (e.x-cx)**2 + (e.y-cy)**2; if (d < nd){ nd = d; nx = e; } } cur = nx; }
+        zaps.push({pts, t:0}); SFX.zap(); } } }
+  if (wl.laser){ const l = wl.laser, nb = W.laser.beams(l), len = W.laser.len(l), dps = W.laser.dps(l);
+    laserAng += W.laser.spin(l)*dt;
+    for (let b=0;b<nb;b++){ const a = laserAng + b/nb*TAU, ca = Math.cos(a), sa = Math.sin(a);
+      for (const e of foes){ if (e.dead) continue; const dx = e.x-pl.x, dy = e.y-pl.y, along = dx*ca + dy*sa; if (along < 0 || along > len + e.r) continue;
+        if (Math.abs(-dx*sa + dy*ca) < e.r + 6) hit(e, dps*dt, 'laser'); }
+      for (const bl of ebul){ if (bl.life <= 0) continue; const dx = bl.x-pl.x, dy = bl.y-pl.y, along = dx*ca + dy*sa; if (along > 0 && along < len && Math.abs(-dx*sa + dy*ca) < 8) popShot(bl); } } }
+  if (wl.well){ const l = wl.well; cdT.well = (cdT.well === undefined ? 1.5 : cdT.well) - dt;
+    if (cdT.well <= 0){ const v = viewHalf(), pool = foes.filter(e => !e.dead && Math.abs(e.x-pl.x) < v.hx*.85 && Math.abs(e.y-pl.y) < v.hy*.85);
+      if (pool.length){ cdT.well = W.well.cd(l)*cdm; const e = pool[Math.floor(Math.random()*pool.length)]; wells.push({x:e.x, y:e.y, t:0, life:W.well.life(l), R:W.well.rad(l), dps:W.well.dps(l), boom:W.well.boom(l)}); SFX.well(); } } }
+  for (const w of wells){ w.t += dt;
+    for (const e of foes){ if (e.dead) continue; const dx = w.x-e.x, dy = w.y-e.y, d = Math.hypot(dx, dy); if (d > w.R + e.r) continue;
+      if (e.type !== 'boss' && d > 4){ e.x += dx/d*95*dt; e.y += dy/d*95*dt; } hit(e, w.dps*dt, 'well'); }
+    if (w.t >= w.life && w.boom){ rings.push({x:w.x, y:w.y, r:10, R:w.R*1.2, t:0, col:'155,123,255'}); shake = Math.max(shake, .2); for (const e of foes){ if (!e.dead && Math.hypot(e.x-w.x, e.y-w.y) < w.R*1.2 + e.r) hit(e, w.boom, 'well'); } } }
+  wells = wells.filter(w => w.t < w.life);
+  for (const z of zaps) z.t += dt; zaps = zaps.filter(z => z.t < .25);
   if (wl.frost){ const l = wl.frost, R = W.frost.rad(l), dps = W.frost.dps(l), sl = W.frost.slow(l)/100;
     for (const e of foes){ if (e.dead) continue; if ((e.x-pl.x)**2 + (e.y-pl.y)**2 < (R+e.r)**2){ e.slow = sl; hit(e, dps*dt, 'frost'); } else e.slow = 0; } }
 }
@@ -654,7 +706,7 @@ function update(dt){
   shake = Math.max(0, shake - dt);
   saveT += dt; cloudT += dt; stAdd('time', dt);
   if (saveT >= 5){ saveT = 0; const c = cloudT >= 30; if (c) cloudT = 0; checkpoint(c); }
-  if (pendingLv > 0 && state === 'play') openLevelUp();
+  if ((pendingLv > 0 || startPicks > 0) && state === 'play') openLevelUp();
   updateHud();
 }
 function collect(p){
@@ -673,18 +725,23 @@ function strikeAt(x, y){
 const STRIKE = {name:'Comet Strike', col:'#ffb547'};
 
 // ---------- level up ----------
+let startPicks = 0;
 function options(){
-  const out = [];
-  for (const id of WEAPON_NAMES){ const l = wl[id]||0; if (l < 5) out.push({id, kind:'w', l:l+1}); }
-  for (const id of Object.keys(P)){ const l = pv[id]||0; if (l < 5) out.push({id, kind:'p', l:l+1}); }
-  for (let i=out.length-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); [out[i], out[j]] = [out[j], out[i]]; }
-  const pick = out.slice(0, 3);
+  const shuffle = a => { for (let i=a.length-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  if (startPicks > 0) return shuffle(WEAPON_NAMES.filter(id => !wl[id])).slice(0, 3).map(id => ({id, kind:'w', l:1}));
+  const nW = Object.keys(wl).length, nP = Object.keys(pv).filter(k => P[k]).length, out = [];
+  for (const id of WEAPON_NAMES){ const l = wl[id]||0; if (l > 0 ? l < 5 : nW < MAXW) out.push({id, kind:'w', l:l+1}); }
+  for (const id of Object.keys(P)){ const l = pv[id]||0; if (l > 0 ? l < 5 : nP < MAXP) out.push({id, kind:'p', l:l+1}); }
+  const evo = WEAPON_NAMES.filter(id => wl[id] === 5 && (pv[EVO[id].pair]||0) > 0).map(id => ({id, kind:'evo', l:6}));
+  const pick = [...shuffle(evo), ...shuffle(out)].slice(0, 3);
   if (!pick.length){ pick.push({id:'core', kind:'over', l:0}); pick.push({id:'hull', kind:'heal', l:0}); }
   return pick;
 }
 function openLevelUp(){
-  state = 'levelup'; SFX.level(); choices = options(); lvOpenedAt = performance.now(); renderCards(); $('lvPanel').hidden = false;
+  state = 'levelup'; SFX.level(); choices = options(); lvTitle(); lvOpenedAt = performance.now(); renderCards(); $('lvPanel').hidden = false;
 }
+function lvTitle(){ $('lvTitle').textContent = startPicks > 0 ? 'CHOOSE A WEAPON' : 'LEVEL UP';
+  $('lvSlots').textContent = startPicks > 0 ? '' : `WEAPONS ${Object.keys(wl).length}/${MAXW} · UPGRADES ${Object.keys(pv).filter(k => P[k]).length}/${MAXP}`; }
 function renderCards(){
   const box = $('cards'); box.innerHTML = '';
   for (const ch of choices){
@@ -693,8 +750,9 @@ function renderCards(){
     const t = document.createElement('div');
     if (ch.kind === 'heal'){ t.innerHTML = `<div class="nm">Repair</div><div class="ds">Restore 30 HP</div>`; }
     else if (ch.kind === 'over'){ t.innerHTML = `<div class="nm">Overcharge<span class="badge">×${(pv.over||0)+1}</span></div><div class="ds">All damage +1.5%, stacks forever</div>`; }
-    else t.innerHTML = `<div class="nm">${def.name}<span class="badge${ch.l===1?' new':''}">${ch.l===1 ? 'NEW' : 'LV ' + ch.l}</span></div><div class="ds">${def.desc(ch.l)}</div>`;
-    b.append(iconFor(ch.id, 46), t);
+    else if (ch.kind === 'evo'){ const ev = EVO[ch.id]; b.classList.add('evo'); t.innerHTML = `<div class="nm">${ev.name}<span class="badge evo">EVOLVE</span></div><div class="ds">${W[ch.id].name} + ${P[ev.pair].name}: ${ev.desc}</div>`; }
+    else t.innerHTML = `<div class="nm">${def.name}<span class="badge${ch.l===1?' new':''}">${ch.l===1 ? 'NEW' : 'LV ' + ch.l}</span></div><div class="ds">${def.desc(ch.l)}${ch.kind === 'w' && EVO[ch.id] && ch.l === 5 ? ` · evolves with ${P[EVO[ch.id].pair].name}` : ''}</div>`;
+    b.append(iconFor(ch.id, 46, ch.kind === 'evo'), t);
     b.addEventListener('click', () => { if (performance.now() - lvOpenedAt < 380) return; choose(ch); });
     box.append(b);
   }
@@ -703,13 +761,14 @@ function renderCards(){
 function choose(ch){
   stAdd('picks'); stMax('maxLvl', lvl);
   SFX.click();
-  if (ch.kind === 'w') wl[ch.id] = ch.l;
+  if (ch.kind === 'w' || ch.kind === 'evo') wl[ch.id] = ch.l;
+  if (ch.kind === 'evo'){ SFX.big(); stAdd('evolved'); }
   else if (ch.kind === 'p'){ pv[ch.id] = ch.l; const oldMax = S.maxHp; S = stat(); if (ch.id === 'hull') pl.hp += S.maxHp - oldMax; }
   else if (ch.kind === 'over') pv.over = (pv.over||0) + 1;
   else pl.hp = Math.min(S.maxHp, pl.hp + 30);
   S = stat(); pl.hp = Math.min(pl.hp, S.maxHp);
-  pendingLv--;
-  if (pendingLv > 0){ choices = options(); lvOpenedAt = performance.now(); renderCards(); SFX.level(); }
+  if (startPicks > 0) startPicks--; else pendingLv--;
+  if (pendingLv > 0 || startPicks > 0){ choices = options(); lvTitle(); lvOpenedAt = performance.now(); renderCards(); SFX.level(); }
   else { $('lvPanel').hidden = true; state = 'play'; lastT = performance.now(); }
 }
 $('rerollBtn').addEventListener('click', () => { if (rerolls <= 0 || performance.now() - lvOpenedAt < 380) return; rerolls--; SFX.click(); choices = options(); renderCards(); });
@@ -741,6 +800,11 @@ function draw(){
   if (wl.frost){ const Rr = W.frost.rad(wl.frost); const fg = ctx.createRadialGradient(pl.x,pl.y,Rr*.4,pl.x,pl.y,Rr); fg.addColorStop(0,'rgba(159,232,255,0)'); fg.addColorStop(1,'rgba(159,232,255,.13)');
     ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(pl.x,pl.y,Rr,0,TAU); ctx.fill(); ctx.strokeStyle = 'rgba(159,232,255,.3)'; ctx.lineWidth = 1.5; ctx.setLineDash([4,7]); ctx.lineDashOffset = -clock*20; ctx.stroke(); ctx.setLineDash([]); }
 
+  for (const w of wells){ const k = Math.min(1, w.t/.3, (w.life - w.t)/.3), R = w.R*k;
+    const g2 = ctx.createRadialGradient(w.x, w.y, 0, w.x, w.y, R); g2.addColorStop(0,'rgba(0,0,0,.95)'); g2.addColorStop(.35,'rgba(60,30,120,.6)'); g2.addColorStop(1,'rgba(155,123,255,0)');
+    ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(w.x, w.y, R, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(200,180,255,.55)'; ctx.lineWidth = 1.5; for (let q=0;q<3;q++){ ctx.beginPath(); ctx.arc(w.x, w.y, R*(.35 + .2*q), w.t*3 + q*2, w.t*3 + q*2 + 2.2); ctx.stroke(); }
+    ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(w.x, w.y, 7*k, 0, TAU); ctx.fill(); }
   for (const gm of gems){ if (!vis(gm.x, gm.y)) continue; const k = gm.v >= 20 ? 'gem3' : gm.v >= 4 ? 'gem2' : 'gem1'; blit(k, gm.v >= 20 ? 8 : gm.v >= 4 ? 6.5 : 5, gm.x, gm.y, clock*2); }
   for (const p of picks){ if (!vis(p.x, p.y)) continue; blit(p.k, p.k === 'chest' ? 16 : 10, p.x, p.y + Math.sin(p.t*3)*3, p.k === 'chest' ? clock : 0); }
 
@@ -758,9 +822,15 @@ function draw(){
     ctx.strokeStyle = `rgba(255,230,150,${1-k})`; ctx.lineWidth = 5*(1-k) + 1; ctx.beginPath(); ctx.moveTo(s.x + 60, s.y - 360); ctx.lineTo(s.x + 20, s.y - 200); ctx.lineTo(s.x + 34, s.y - 120); ctx.lineTo(s.x, s.y); ctx.stroke();
     const sg = ctx.createRadialGradient(s.x,s.y,0,s.x,s.y,s.R); sg.addColorStop(0,`rgba(255,240,190,${.8*(1-k)})`); sg.addColorStop(1,'rgba(255,170,60,0)'); ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(s.x, s.y, s.R, 0, TAU); ctx.fill(); }
 
+  if (wl.laser){ const l = wl.laser, nb = W.laser.beams(l), len = W.laser.len(l), evo = l > 5;
+    for (let b=0;b<nb;b++){ const a = laserAng + b/nb*TAU, ex = pl.x + Math.cos(a)*len, ey = pl.y + Math.sin(a)*len;
+      ctx.lineCap = 'round'; ctx.strokeStyle = evo ? 'rgba(255,214,120,.3)' : 'rgba(255,122,217,.28)'; ctx.lineWidth = evo ? 14 : 10; ctx.beginPath(); ctx.moveTo(pl.x, pl.y); ctx.lineTo(ex, ey); ctx.stroke();
+      ctx.strokeStyle = evo ? '#fff1c8' : '#ffd0f1'; ctx.lineWidth = evo ? 4 : 3; ctx.beginPath(); ctx.moveTo(pl.x, pl.y); ctx.lineTo(ex, ey); ctx.stroke(); } }
+  for (const z of zaps){ ctx.strokeStyle = `rgba(160,250,255,${1 - z.t/.25})`; ctx.lineWidth = 2.2; ctx.lineJoin = 'round'; ctx.beginPath();
+    z.pts.forEach(([x,y], i) => { if (!i){ ctx.moveTo(x,y); return; } const [px2,py2] = z.pts[i-1]; ctx.lineTo((px2+x)/2 + rnd(-10,10), (py2+y)/2 + rnd(-10,10)); ctx.lineTo(x,y); }); ctx.stroke(); }
   if (wl.moons){ const n = W.moons.count(wl.moons), Rr = W.moons.rad(wl.moons);
     ctx.strokeStyle = 'rgba(201,205,224,.12)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(pl.x, pl.y, Rr, 0, TAU); ctx.stroke();
-    for (let i=0;i<n;i++){ const a = moonAng + i/n*TAU; blit('moon', 10, pl.x + Math.cos(a)*Rr, pl.y + Math.sin(a)*Rr, a); } }
+    for (let i=0;i<n;i++){ const a = moonAng + i/n*TAU; blit('moon', wl.moons > 5 ? 14 : 10, pl.x + Math.cos(a)*Rr, pl.y + Math.sin(a)*Rr, a); } }
 
   drawPlayer(ctx, pl.x, pl.y, pl.r, clock); if (pl.inv > 0){ ctx.fillStyle = `rgba(255,93,122,${pl.inv*1.6})`; ctx.beginPath(); ctx.arc(pl.x, pl.y, pl.r, 0, TAU); ctx.fill(); }
   const hw = 40; ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(pl.x - hw/2, pl.y + pl.r + 9, hw, 5);
@@ -810,12 +880,12 @@ function gameOver(){
   const box = $('oDmg'); box.innerHTML = '';
   const rows = Object.entries(runStats.dmg).sort((a,b) => b[1]-a[1]), tot = rows.reduce((s,[,v]) => s+v, 0) || 1;
   for (const [id, val] of rows){ const pct = Math.round(val/tot*100), r = document.createElement('div'); r.className = 'r';
-    const def = W[id] || STRIKE; r.innerHTML = `<span>${def.name}</span><div class="bar"><i style="width:${pct}%;background:${def.col}"></i></div><span class="v">${short(val)}</span>`; box.append(r); }
+    const def = W[id] || STRIKE; r.innerHTML = `<span>${W[id] ? wname(id) : def.name}</span><div class="bar"><i style="width:${pct}%;background:${def.col}"></i></div><span class="v">${short(val)}</span>`; box.append(r); }
   $('hud').hidden = true; $('lvPanel').hidden = true; $('over').hidden = false;
 }
 function pause(){ if (state !== 'play') return; state = 'paused'; checkpoint(true); renderOwned(); refreshToggles(); $('pausePanel').hidden = false; }
 function resume(){ if (state !== 'paused') return; state = 'play'; $('pausePanel').hidden = true; lastT = performance.now(); }
-function renderOwned(){ const b = $('pOwned'); b.innerHTML = ''; for (const [id,l] of [...Object.entries(wl), ...Object.entries(pv)]){ if (!W[id] && !P[id]) continue; const c = iconFor(id, 30); c.title = `${(W[id]||P[id]).name} LV ${l}`; b.append(c); } }
+function renderOwned(){ const b = $('pOwned'); b.innerHTML = ''; for (const [id,l] of [...Object.entries(wl), ...Object.entries(pv)]){ if (!W[id] && !P[id]) continue; const c = iconFor(id, 30, W[id] && l > 5); c.title = `${W[id] ? wname(id) : P[id].name} LV ${l}`; b.append(c); } }
 function refreshToggles(){ for (const id of ['musicBtn','pMusic']) $(id).textContent = musicOn ? 'MUSIC ON' : 'MUSIC OFF'; for (const id of ['soundBtn','pSound']) $(id).textContent = muted ? 'SOUND OFF' : 'SOUND ON'; }
 function refreshMenu(){
   $('mBest').textContent = fmtT(prog.best); $('mStars').textContent = fmtS(prog.stars); $('mKills').textContent = short(prog.kills);
@@ -838,7 +908,7 @@ function renderRuns(){
     const det = el('div', 'rundet'), facts = el('div', 'facts');
     const fact = (k, v) => { const d = el('div'); d.append(el('span', null, k + ' '), document.createTextNode(v)); facts.append(d); };
     fact('♥', Math.ceil(r.hp)); fact('KILLS', (r.kills||0).toLocaleString('en-US')); if (r.bosses) fact('GIANTS', r.bosses); fact('ENEMIES', r.foes ? String(r.foes).split(';').length : 0);
-    const owned = el('div', 'owned'); for (const [id, l] of [...Object.entries(r.wl||{}), ...Object.entries(r.pv||{})]){ if (!W[id] && !P[id]) continue; const c = iconFor(id, 26); c.title = `${(W[id]||P[id]).name} LV ${l}`; owned.append(c); }
+    const owned = el('div', 'owned'); for (const [id, l] of [...Object.entries(r.wl||{}), ...Object.entries(r.pv||{})]){ if (!W[id] && !P[id]) continue; const c = iconFor(id, 26, W[id] && l > 5); c.title = `${W[id] && l > 5 ? EVO[id].name : (W[id]||P[id]).name} LV ${l}`; owned.append(c); }
     const acts = el('div', 'row');
     acts.append(btn('play small', `CONTINUE ${fmtT(r.T)}`, () => { SFX.click(); startGame(r); }));
     acts.append(btn('ghost danger', 'DELETE', () => { SFX.click(); acts.textContent = '';
