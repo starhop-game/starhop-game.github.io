@@ -127,7 +127,7 @@ button{font-family:var(--display);cursor:pointer;-webkit-tap-highlight-color:tra
     <div class="runs" id="runList"></div>
     <div class="row" id="runBtns"><button class="play" id="playBtn" type="button">PLAY</button></div>
     <div class="row"><button class="ghost" id="shopBtn" type="button">★ UPGRADES</button><button class="ghost" id="statsBtn" type="button">STATS</button></div>
-    <p class="how">Every enemy you destroy earns stars, even if you leave the run. You stay in the middle and your weapons fire on their own. Tap anywhere to call down a comet strike. Tapping an enemy also makes your blaster focus on it.</p>
+    <p class="how">Every enemy you destroy earns stars, even if you leave the run. You stay in the middle and your weapons fire on their own. Tap an enemy to make your blaster focus on it.</p>
     <div class="row"><button class="ghost" id="musicBtn" type="button">MUSIC ON</button><button class="ghost" id="soundBtn" type="button">SOUND ON</button></div>
     <p class="sync" id="sync">Connecting to your account…</p>
   </div>
@@ -235,7 +235,6 @@ const SHOP = [
   {id:'core',    name:'Hot Core',       desc:'+6% damage',             base:15, max:5},
   {id:'fortune', name:'Lucky Stars',    desc:'+10% stars from runs',   base:10, max:5},
   {id:'luck',    name:'Second Chance',  desc:'+1 reroll each run',     base:25, max:3},
-  {id:'comet',   name:'Comet Core',     desc:'Comet strike: +15% dmg, recharges faster', base:12, max:5},
   {id:'arsenal', name:'Twin Arsenal',   desc:'Pick one more weapon at the start',base:60, max:1},
 ];
 const COSTM = [1,2,3.5,5.5,8];
@@ -247,9 +246,11 @@ function clean(o){ o = o || {}; const n = v => Math.max(0, Math.floor(+v || 0)),
   for (const sh of SHOP) up[sh.id] = Math.min(sh.max, n((o.up||{})[sh.id]));
   const runs = Array.isArray(o.runs) ? o.runs.filter(r => r && typeof r === 'object' && r.n > 0).slice(0, 30) : [];
   const st = {}; for (const k in (o.st||{})){ const v = +o.st[k]; if (isFinite(v) && v > 0) st[k] = Math.round(v*100)/100; }
-  return {best:n(o.best), stars:Math.max(0, Math.round((+o.stars || 0)*100)/100), st, games:n(o.games), kills:n(o.kills), bestKills:n(o.bestKills), bosses:n(o.bosses), up, runs, runN:n(o.runN), v:n(o.v)}; }
+  const cc = Math.min(5, n((o.up||{}).comet)); let refund = 0; for (let i=0;i<cc;i++) refund += Math.round(12*COSTM[i]);
+  return {best:n(o.best), stars:Math.max(0, Math.round((+o.stars || 0)*100)/100) + refund, _r:refund, st, games:n(o.games), kills:n(o.kills), bestKills:n(o.bestKills), bosses:n(o.bosses), up, runs, runN:n(o.runN), v:n(o.v)}; }
 let store = {}; try { store = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(e){ store = {}; }
 let prog = clean(store.guest), uid = null, fb = null, authReady = false, cloudTimer = null;
+function settle(){ if (prog._r){ delete prog._r; save(); } else delete prog._r; }
 function writeLocal(){ try { localStorage.setItem(KEY, JSON.stringify(store)); } catch(e){} }
 function save(local){
   prog.v++; if (uid) store.cache = {uid, ...prog}; else store.guest = {...prog}; writeLocal();
@@ -274,13 +275,14 @@ async function initAccount(){
   } catch(e){ $('sync').textContent = 'Playing offline: progress is saved on this device.'; setReady(); return; }
   fb.A.onAuthStateChanged(fb.auth, async user => {
     if (state !== 'menu' && state !== 'over') return;
-    if (!user){ uid = null; prog = clean(store.guest); $('sync').textContent = 'Playing as a guest. Log in from the lobby to save to your account.'; setReady(); return; }
+    if (!user){ uid = null; prog = clean(store.guest); settle(); $('sync').textContent = 'Playing as a guest. Log in from the lobby to save to your account.'; setReady(); return; }
     try {
       const snap = await withTimeout(fb.F.getDoc(fb.F.doc(fb.db,'users',user.uid)), 10000);
       if (!snap.exists() || !snap.data().callsign){ $('sync').textContent = 'Finish creating your pilot in the lobby to save progress.'; setReady(); return; }
       uid = user.uid;
       const cloud = clean(snap.data().starswarm), cache = store.cache && store.cache.uid===uid ? clean(store.cache) : null;
-      prog = cache && cache.v > cloud.v ? cache : cloud; store.cache = {uid, ...prog}; writeLocal();
+      prog = cache && cache.v > cloud.v ? cache : cloud; const rf = prog._r; delete prog._r; store.cache = {uid, ...prog}; writeLocal();
+      if (rf && !(cache && cache.v > cloud.v)) save();
       if (cache && cache.v > cloud.v){ prog.v--; save(); }
       $('sync').textContent = `Playing as ${String(snap.data().callsign).slice(0,16)}: progress saves to your account.`;
       setReady();
@@ -311,8 +313,6 @@ const SFX = {
   hurt:  () => sfx('hurt', 120, () => tone(120, .22, 'sawtooth', .04, -60)),
   level: () => [523,659,784,1047].forEach((f,i) => tone(f, .25, 'triangle', .045, 0, i*.07)),
   pick:  () => tone(880, .12, 'triangle', .04, 300),
-  launch: () => tone(1200, .35, 'sawtooth', .02, -1000),
-  boom:  () => { tone(90, .5, 'sine', .08, -40); tone(300, .25, 'square', .015, -250); },
   zap:   () => sfx('zap', 80, () => tone(1600, .12, 'sawtooth', .012, -1200)),
   well:  () => tone(70, .8, 'sine', .05, 40),
   boss:  () => [110,104,98].forEach((f,i) => tone(f, .6, 'sawtooth', .04, 0, i*.35)),
@@ -459,7 +459,7 @@ const KNAMES = {rock:'Asteroids', comet:'Comets', iron:'Iron meteors', crystal:'
 // ---------- game state ----------
 let state = 'menu', T = 0, pl = null, foes = [], shots = [], ebul = [], gems = [], picks = [], parts = [], rings = [], strikes = [], texts = [], zaps = [], wells = [], laserAng = 0;
 let wl = {}, pv = {}, xp = 0, lvl = 1, need = 6, kills = 0, bosses = 0, pendingLv = 0, rerolls = 0, choices = [], lvOpenedAt = 0;
-let spawnAcc = 0, nextSwarm = 60, nextBoss = 150, bossWarn = 0, shake = 0, moonAng = 0, cdT = {}, runStats = null, cam = {x:0, y:0}, meteors = [], charge = 1, focus = null;
+let spawnAcc = 0, nextSwarm = 60, nextBoss = 150, bossWarn = 0, shake = 0, moonAng = 0, cdT = {}, runStats = null, cam = {x:0, y:0}, focus = null;
 
 function stat(){
   const u = prog.up;
@@ -481,7 +481,7 @@ const r1 = v => Math.round(v*10)/10;
 function snapshot(){
   let gx = 0; for (const g of gems) gx += g.v*S.xpMul;
   const dmg = {}; for (const k in runStats.dmg) dmg[k] = Math.round(runStats.dmg[k]);
-  return {n:runN, sp:startPicks, T:r1(T), rs:Math.round(runStars*100)/100, lvl, xp:r1(xp + gx), kills, bosses, hp:r1(pl.hp), wl:{...wl}, pv:{...pv}, rerolls, nextSwarm, nextBoss, charge:r1(charge),
+  return {n:runN, sp:startPicks, T:r1(T), rs:Math.round(runStars*100)/100, lvl, xp:r1(xp + gx), kills, bosses, hp:r1(pl.hp), wl:{...wl}, pv:{...pv}, rerolls, nextSwarm, nextBoss,
     pend: pendingLv + picks.filter(p => p.k === 'chest').length, dmg,
     foes: foes.filter(e => !e.dead).slice(0, 260).map(e => [e.type, Math.round(e.x), Math.round(e.y), Math.round(e.hp), Math.round(e.max), r1(e.dmg)].join(',')).join(';')};
 }
@@ -497,7 +497,7 @@ function startGame(run){
   if (!run){ prog.runN = (prog.runN||0) + 1; run = null; stAdd('runs'); }
   T = 0; foes = []; shots = []; ebul = []; gems = []; picks = []; parts = []; rings = []; strikes = []; texts = []; zaps = []; wells = []; laserAng = 0;
   wl = {blaster:1}; pv = {}; startPicks = 1 + prog.up.arsenal; xp = 0; lvl = 1; need = 5; kills = 0; bosses = 0; pendingLv = 0; rerolls = prog.up.luck;
-  spawnAcc = 0; nextSwarm = 180; nextBoss = 150; bossWarn = 0; shake = 0; moonAng = 0; cdT = {}; meteors = []; charge = 1; focus = null;
+  spawnAcc = 0; nextSwarm = 180; nextBoss = 150; bossWarn = 0; shake = 0; moonAng = 0; cdT = {}; focus = null;
   runStats = {dmg:{}, kills:{}, hurt:{}};
   S = stat();
   pl = {x:0, y:0, vx:0, vy:0, r:21, hp:S.maxHp, inv:0, face:0};
@@ -505,7 +505,7 @@ function startGame(run){
   if (run){
     runN = run.n; T = +run.T || 0; lvl = Math.max(1, run.lvl|0); need = needFor(lvl); xp = +run.xp || 0; kills = run.kills|0; bosses = run.bosses|0;
     wl = {...(run.wl||{})}; startPicks = run.sp|0; if (!wl.blaster && !Object.keys(wl).length) wl.blaster = 1; pv = {...(run.pv||{})}; rerolls = run.rerolls|0; nextSwarm = +run.nextSwarm || 180; nextBoss = +run.nextBoss || 150;
-    runStars = +run.rs || 0; charge = Math.min(1, +run.charge || 0); pendingLv = run.pend|0; runStats.dmg = {...(run.dmg||{})};
+    runStars = +run.rs || 0; pendingLv = run.pend|0; runStats.dmg = {...(run.dmg||{})};
     S = stat(); pl.hp = Math.min(S.maxHp, Math.max(1, +run.hp || S.maxHp));
     for (const row of String(run.foes||'').split(';')){ const f = row.split(','); if (!ETYPES[f[0]] || f.length < 6) continue; const e = spawnFoe(f[0], +f[1], +f[2]); e.hp = +f[3]; e.max = +f[4]; e.dmg = +f[5]; }
     while (xp >= need){ xp -= need; lvl++; need = needFor(lvl); pendingLv++; }
@@ -697,12 +697,6 @@ function update(dt){
   picks = picks.filter(p => !p.dead);
   for (const r of rings) r.t += dt; rings = rings.filter(r => r.t < .45);
   for (const s of strikes) s.t += dt; strikes = strikes.filter(s => s.t < .4);
-  charge = Math.min(1, charge + dt/strikeCd());
-  for (const m of meteors){ m.t += dt;
-    if (!m.hit && m.t >= m.dur){ m.hit = true; shake = Math.max(shake, .25); SFX.boom(); burst(m.x, m.y, 'comet', 18);
-      rings.push({x:m.x, y:m.y, r:10, R:m.R, t:0, col:'255,181,71'}); popShots(m.x, m.y, m.R);
-      for (const e of foes){ if (!e.dead && Math.hypot(e.x-m.x, e.y-m.y) < m.R + e.r){ if (e.type !== 'boss'){ const dd = Math.hypot(e.x-m.x, e.y-m.y)||1; e.kx += (e.x-m.x)/dd*180; e.ky += (e.y-m.y)/dd*180; } hit(e, m.d, 'strike'); } } } }
-  meteors = meteors.filter(m => m.t < m.dur + .05);
   shake = Math.max(0, shake - dt);
   saveT += dt; cloudT += dt; stAdd('time', dt);
   if (saveT >= 5){ saveT = 0; const c = cloudT >= 30; if (c) cloudT = 0; checkpoint(c); }
@@ -715,13 +709,6 @@ function collect(p){
   else if (p.k === 'chest'){ pl.hp = S.maxHp; pendingLv++; for (const g of gems) g.pull = true; }
 }
 
-function strikeCd(){ return 6 * Math.pow(.92, prog.up.comet); }
-function strikeAt(x, y){
-  if (charge < 1) return false;
-  charge = 0; SFX.launch(); stAdd('strikes');
-  meteors.push({x, y, t:0, dur:.38, R:78, d:60*(1 + T/120)*(1 + .15*prog.up.comet), hit:false});
-  return true;
-}
 const STRIKE = {name:'Comet Strike', col:'#ffb547'};
 
 // ---------- level up ----------
@@ -841,20 +828,8 @@ function draw(){
 
   if (focus && !focus.dead){ const r = focus.r + 9, a = clock*2; ctx.strokeStyle = 'rgba(110,231,255,.9)'; ctx.lineWidth = 2;
     for (let i=0;i<4;i++){ ctx.beginPath(); ctx.arc(focus.x, focus.y, r, a + i*Math.PI/2, a + i*Math.PI/2 + .8); ctx.stroke(); } }
-  for (const m of meteors){ if (m.hit) continue; const k = m.t/m.dur, x = m.x + 300*(1-k), y = m.y - 480*(1-k), ang = Math.atan2(480, -300);
-    ctx.strokeStyle = 'rgba(255,181,71,.35)'; ctx.lineWidth = 2; ctx.setLineDash([5,6]); ctx.beginPath(); ctx.arc(m.x, m.y, m.R*(.4 + .6*k), 0, TAU); ctx.stroke(); ctx.setLineDash([]);
-    blit('fireball', 14, x, y, ang); }
 
   ctx.setTransform(DPR,0,0,DPR,0,0);
-  if (state === 'play' || state === 'paused' || state === 'levelup'){
-    const bx = VW/2, by = VH - 58, rr = 27;
-    ctx.fillStyle = 'rgba(10,12,29,.7)'; ctx.beginPath(); ctx.arc(bx, by, rr, 0, TAU); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(bx, by, rr, 0, TAU); ctx.stroke();
-    ctx.strokeStyle = charge >= 1 ? '#ffb547' : 'rgba(255,181,71,.6)'; ctx.beginPath(); ctx.arc(bx, by, rr, -Math.PI/2, -Math.PI/2 + TAU*charge); ctx.stroke();
-    ctx.globalAlpha = charge >= 1 ? 1 : .45; blit('fireball', 9, bx + 3, by, -Math.PI*.7); ctx.globalAlpha = 1;
-    ctx.font = '700 10px "Chakra Petch", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = charge >= 1 ? '#ffcf5a' : '#a3abd8';
-    ctx.fillText(charge >= 1 ? 'TAP TO STRIKE' : Math.ceil((1-charge)*strikeCd()) + 's', bx, by + rr + 15);
-  }
   const boss = foes.find(e => e.type === 'boss');
   if (boss){ const dx = boss.x - cam.x, dy = boss.y - cam.y;
     if (Math.abs(dx) > v.hx || Math.abs(dy) > v.hy){ const a = Math.atan2(dy, dx), ca = Math.abs(Math.cos(a)) || 1e-6, sa = Math.abs(Math.sin(a)) || 1e-6, k = Math.min((VW/2-26)/ca, (VH/2-90)/sa);
@@ -920,7 +895,7 @@ function renderRuns(){
 }
 function renderStats(){
   const g = k => prog.st[k] || 0, box = $('statBox'); box.textContent = '';
-  const WIDS = [...WEAPON_NAMES, 'strike'], wdef = id => W[id] || STRIKE;
+  const WIDS = [...WEAPON_NAMES], wdef = id => W[id] || STRIKE;
   const ETS = ['rock','comet','iron','crystal','shard','probe','boss'], ECOL = {rock:'#c9b49c', comet:'#aeeaff', iron:'#a9b2c8', crystal:'#e6aaff', shard:'#d9a0ff', probe:'#ff5d7a', boss:'#ff6e5a'};
   const totalDmg = WIDS.reduce((a,w) => a + g('dmg_'+w), 0), totalKills = ETS.reduce((a,e) => a + g('kill_'+e), 0);
   let fav = null; for (const w of WIDS) if (g('dmg_'+w) > 0 && (!fav || g('dmg_'+w) > g('dmg_'+fav))) fav = w;
@@ -943,7 +918,7 @@ function renderStats(){
   section('RUNS', tiles([
     ['Runs started', fmtN(g('runs'))], ['Runs finished', fmtN(g('finished')), prog.runs.length ? `${prog.runs.length} still open` : null],
     ['Giants beaten', fmtN(g('kill_boss'))], ['Top weapon', fav ? wdef(fav).name : '—', fav ? `${Math.round(g('dmg_'+fav)/Math.max(1,totalDmg)*100)}% of all damage` : null],
-    ['Comet strikes', fmtN(g('strikes'))], ['Red shots destroyed', fmtN(g('popped'))],
+    ['Evolutions', fmtN(g('evolved'))], ['Red shots destroyed', fmtN(g('popped'))],
     ['Upgrades picked', fmtN(g('picks'))], ['Damage taken', short(g('taken'))],
   ]));
 }
@@ -965,7 +940,6 @@ cv.addEventListener('pointerdown', e => {
   const r = cv.getBoundingClientRect(), wx = (e.clientX - r.left - VW/2)/Z + cam.x, wy = (e.clientY - r.top - VH/2)/Z + cam.y;
   let best = null, bd = 1e9; for (const f of foes){ const d = Math.hypot(f.x-wx, f.y-wy) - f.r; if (d < 22 && d < bd){ bd = d; best = f; } }
   if (best){ focus = best; SFX.click(); }
-  strikeAt(wx, wy);
 });
 addEventListener('keydown', e => { if (e.code === 'Escape' || e.code === 'KeyP'){ if (state === 'play') pause(); else if (state === 'paused') resume(); } });
 $('againBtn').addEventListener('click', () => { SFX.click(); startGame(); });
@@ -984,7 +958,7 @@ $('soundBtn').addEventListener('click', toggleSound); $('pSound').addEventListen
 $('musicBtn').addEventListener('click', toggleMusic); $('pMusic').addEventListener('click', toggleMusic);
 
 // ---------- boot ----------
-resize(); refreshMenu(); initAccount();
+settle(); resize(); refreshMenu(); initAccount();
 let lastT = performance.now();
 function frame(now){
   const dt = Math.min(.033, (now - lastT)/1000); lastT = now;
